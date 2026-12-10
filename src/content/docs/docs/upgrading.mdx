@@ -17,7 +17,7 @@ bermooda is below 1.0, so this ships as a minor release. The full, phase-by-phas
 
 1. Install Node.js 24.3 or later. The `remix` package requires it.
 
-2. Update the CLI to 1.5 or later:
+2. Update the CLI to 1.5.1 or later:
 
    ```bash
    npm install -g @bermooda/cli@latest
@@ -29,7 +29,7 @@ bermooda is below 1.0, so this ships as a minor release. The full, phase-by-phas
    bermooda update
    ```
 
-   The CLI merges the new release, deletes the React Router, React and Vite files that 0.14 dropped, runs `npm install`, and applies migrations. It then lists every installed theme and plugin the new version will skip.
+   The CLI merges the new release, deletes the React Router, Vite and Prisma files that 0.14 dropped, runs `npm install`, and applies migrations. Your SQLite files in `prisma/` stay where they are. It then lists every installed theme and plugin the new version will skip.
 
 4. Install a contract 2 theme. `@bermooda/theme-default` 0.3 is one:
 
