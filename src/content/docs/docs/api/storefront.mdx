@@ -134,11 +134,13 @@ Update a line's quantity.
 
 **Body:** `{ "quantity": 3 }` — set to `0` or negative to remove.
 
+A line that is not in the cart gets `404` with `code: "LINE_NOT_FOUND"`.
+
 ### Remove a line
 
 `DELETE /api/v1/cart/:token/lines/:lineId`
 
-Remove a line from the cart.
+Remove a line from the cart. A line that is not in the cart gets `404` with `code: "LINE_NOT_FOUND"`.
 
 ## Checkout
 

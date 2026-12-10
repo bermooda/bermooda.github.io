@@ -1,6 +1,6 @@
 ---
 title: Theme slots
-description: Named storefront injection points, SlotBlocks rendering, and loadStorefrontPageContext.
+description: Named storefront injection points, SlotBlocks rendering, and how storefront pages load theme data.
 ---
 
 import { Aside } from '@astrojs/starlight/components';
@@ -22,18 +22,18 @@ Slots are named injection points in the storefront layout where [plugins contrib
 | `layout.header` | Inside the global site header (rendered by theme `Layout`) |
 | `layout.footer` | Inside the global site footer (rendered by theme `Layout`) |
 
-The default theme renders all 10 of these slots. Route loaders fetch blocks server-side and pass a `slotBlocks` map into the theme component or shell that owns the slot. Storefront `_layout.jsx` loads `layout.header` and `layout.footer` for theme chrome; page-owned slots are loaded in the corresponding page loaders.
+The default theme renders all 10 of these slots. Page functions fetch blocks on the server and pass a `slotBlocks` map into the theme component or shell that owns the slot. The storefront middleware loads `layout.header` and `layout.footer` for theme chrome, and components read them from `getStorefront(handle).slotBlocks`. Page-owned slots are loaded by the matching page functions.
 
 <Aside type="tip" title="Contributing blocks">
-Plugins register React components in `manifest.blocks` keyed by these slot names. Files under a plugin `blocks/` folder are not auto-discovered. See [plugin storefront slots](/docs/plugins/blocks/).
+Plugins register `remix/component` components in `manifest.blocks` keyed by these slot names. Files under a plugin `blocks/` folder are not auto-discovered. See [plugin storefront slots](/docs/plugins/blocks/).
 </Aside>
 
 ## Rendering slot blocks
 
-Themes render slots by calling `getSlotBlocks(slotName)` or `getSlotBlocksMap(slotNames)` and mounting each returned `{ pluginId, component }` entry. The shared `SlotBlocks` component in `app/components/slot-blocks/index.jsx` accepts optional `slotProps`, which are spread into every plugin block so blocks can receive page-specific data like `product`, `cart`, `category`, or checkout state.
+Blocks are `remix/component` components and render on the server with the page. `SlotBlocks` from the storefront SDK mounts each `{ pluginId, component }` entry and spreads optional `slotProps` into every block, so blocks can receive page-specific data like `product`, `cart`, `category`, or checkout state.
 
 ```jsx
-import SlotBlocks from '#/components/slot-blocks';
+import { SlotBlocks } from '#/core/storefront/sdk';
 
 <SlotBlocks
   blocks={slotBlocks['product.afterDescription']}
@@ -47,26 +47,23 @@ Blocks only render when the contributing plugin is enabled. Order follows `plugi
 
 Prefer `loadStorefrontPageContext(request)` from `#/core/storefront/page-context.server`. It returns `{ themeId, locale, currency, themeSettings }` by resolving the active theme (`preloadStorefrontTheme`), request locale, and request currency in parallel, then loading persisted settings for the active theme manifest (`loadThemeSettings`). When the theme has no settings schema (or is unregistered), `themeSettings` is `{}`.
 
-Pass `themeId` into `getStorefrontComponent(name, themeId)`. Pass `themeSettings` (and other loader fields) as props to the theme page component. Do not resolve the active theme again in the route component.
+Storefront pages are Remix controllers in `app/routes/storefront/**`. `storefrontPage(name, { load, action, title, metaTags, account })` from `#/ui/storefront/page.server.jsx` builds one. `load` returns the props of the theme component `name`, plus `themeId`, which picks the theme and is not passed on. It may also return a `Response`, such as a redirect or a 404 that renders `NotFoundPage`. The page functions live in `app/core/storefront/*.server.js`.
 
 ```js
-import { loadStorefrontPageContext } from '#/core/storefront/page-context.server';
-import { getStorefrontComponent } from '#/core/themes/storefront-components';
+import { createController } from 'remix/router';
 
-export async function loader({ request }) {
-  const { themeId, locale, currency, themeSettings } =
-    await loadStorefrontPageContext(request);
-  return { themeId, locale, currency, themeSettings /* … */ };
-}
+import { loadHomePage } from '#/core/storefront/catalog.server.js';
 
-export default function SomeRoute() {
-  const { themeId, ...data } = useLoaderData();
-  const HomePage = getStorefrontComponent('HomePage', themeId);
-  if (!HomePage) throw new Error('HomePage theme component not found');
-  return <HomePage {...data} />;
-}
+import { routes } from '#/routes.js';
+import { storefrontPage } from '#/ui/storefront/page.server.jsx';
+
+export default createController(routes.storefront.index, {
+  actions: { index: storefrontPage('HomePage', { load: loadHomePage }).get },
+});
 ```
 
+A page with an `action` re-renders after a form post with the action's result as the `actionData` prop, or follows the `Response` it returns. Theme components never load data themselves.
+
 <Aside type="note">
-`getStorefrontComponent` is client-safe and **sync**. Callers must pass `themeId` from loader data. There is no silent fallback to the first registered theme.
+`getStorefrontComponent(name, themeId)` is **sync** and server-only. `storefrontPage` calls it with the `themeId` from `load`. There is no silent fallback to the first registered theme.
 </Aside>

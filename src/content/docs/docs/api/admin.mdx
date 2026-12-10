@@ -151,7 +151,7 @@ List products (all — including unpublished).
 
 `POST /api/admin/v1/products`
 
-Create a product. The accepted shape matches the catalog core used by Admin (`app/core/catalog/index.server.js`).
+Create a product. The accepted shape matches the catalog core used by Admin (`app/core/catalog/index.server.js`). `title` and `locale` are required; without them the request gets `400` with `code: "PRODUCT_INVALID"`.
 
 ### Get a product
 
@@ -201,7 +201,7 @@ Query: `page`, `limit`, `q`, `published`.
 
 `POST /api/admin/v1/imports`
 
-Import products from CSV (multipart or JSON payload — see the route module). Requires `imports:write` (or `admin`).
+Import products from CSV (multipart or JSON payload; see the route module). Requires `imports:write` (or `admin`). The request may be up to 20 MiB.
 
 ## Inventory
 
@@ -427,7 +427,7 @@ Get a single audit log entry.
 
 `POST /api/admin/v1/media`
 
-Upload a file (`multipart/form-data`, field `file`). Requires `media:write` (or `admin`). Returns `{ media }` (201).
+Upload a file (`multipart/form-data`, field `file`). Requires `media:write` (or `admin`). Returns `{ media }` (201). The request may be up to 20 MiB; a larger one gets `413`.
 
 ### Get media metadata
 

@@ -24,16 +24,18 @@ Open `app/themes/aurora/package.json`. Change `name`, `description`, `bermooda.t
   "name": "@bermooda/theme-aurora",
   "version": "1.0.0",
   "description": "A custom theme forked from the default.",
+  "type": "module",
   "private": true,
   "bermooda": {
     "title": "Aurora",
     "slug": "aurora",
-    "engine": ">=1.0.0"
+    "engine": ">=0.14.0",
+    "contract": 2
   }
 }
 ```
 
-See the [package contract](/docs/themes/package/) for every field.
+Keep `"type": "module"` and `"contract": 2` from the default theme, along with its `tsconfig.json`. See the [package contract](/docs/themes/package/) for every field, and [Writing components](/docs/themes/writing-components/) for how the components work.
 
 ## 3. Update the runtime entry
 
@@ -82,7 +84,7 @@ app/themes/aurora/components/not-found-page.jsx
 Optional theme-internal helpers you do not intend to customize can stay as copied from the default, or be removed from the `components` map if they are not needed.
 
 <Aside type="note" title="NotFoundPage must self-wrap">
-Theme pages wrap themselves in `Layout`. `routes/404.jsx` renders only `NotFoundPage`, so that page must include chrome the same way as other pages. See [Layout ownership](/docs/themes/components/#layout-ownership).
+Theme pages wrap themselves in `Layout`. The storefront renders `NotFoundPage` on its own, so that page must include chrome the same way as other pages. See [Layout ownership](/docs/themes/components/#layout-ownership).
 </Aside>
 
 ## 5. Update i18n translations (optional)
@@ -93,7 +95,7 @@ To ship custom strings, edit `app/themes/aurora/i18n/en.json`. Keys follow the s
 
 ## 6. Register the theme at startup
 
-Themes under `app/themes/<slug>/` are discovered by the engine glob (`#/themes/*/index.js` plus sibling `package.json`). Bootstrap merges package identity with the `index.js` runtime export and calls `registerTheme`. You can also register a merged manifest directly during server initialization:
+The server discovers themes under `app/themes/<slug>/` at startup by reading each folder's `package.json` and importing its `index.js`. Bootstrap merges package identity with the `index.js` runtime export and calls `registerTheme`. You can also register a merged manifest directly during server initialization:
 
 ```js
 import { mergeExtensionPackage } from '#/core/extensions/package-meta';
@@ -116,16 +118,16 @@ If admin shows a warning that the active theme id is set but no matching theme i
 
 ### Database seed
 
-For local development or CI, set the active theme in `prisma/seed.js`:
+For local development or CI, set the active theme in `db/seed.js`:
 
 ```js
-await upsertSetting('activeTheme', '@bermooda/theme-aurora');
+await upsertSetting(db, 'activeTheme', '@bermooda/theme-aurora');
 ```
 
 Then re-run the seed:
 
 ```sh
-npx prisma db seed
+npm run seed
 ```
 
 TTL and preload caches expire within their windows. Restart the dev server to pick up the change immediately.

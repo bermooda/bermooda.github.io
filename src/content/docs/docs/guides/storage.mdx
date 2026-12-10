@@ -88,7 +88,9 @@ isStorageConfigured(); // boolean env check
 - Builds responsive WebP variants at 640px and 1280px for optimizable images (via `sharp`)
 - Returns url, storageKey, mimeType, width, height, and variantsJson
 
-Client-safe helpers in `media.js` (`parseMediaVariants`, `resolveMediaUrl`, `resolveCatalogMediaUrl`, and related) let storefront themes pick a variant URL for a target width.
+The router caps upload requests at 20 MiB (product images, the SEO image, the CSV import, and the admin API's media and import endpoints). A larger request gets `413 Content Too Large` before it reaches `uploadMedia`. If a reverse proxy sits in front of the shop, raise its body limit to match.
+
+Pure helpers in `media.js` (`parseMediaVariants`, `resolveMediaUrl`, `resolveCatalogMediaUrl`, and related) let storefront themes pick a variant URL for a target width. Themes get `resolveCatalogMediaUrl` from the storefront SDK.
 
 <Aside type="note">
 See [Configuration](/docs/configuration/) for the full `STORAGE_*` list, and [Deploy](/docs/deploy/) when you leave local SQLite.

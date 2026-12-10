@@ -65,13 +65,13 @@ if (!theme) {
 
 `preloadStorefrontTheme()` is async. Resolves the active theme id (via `resolveActiveTheme`) and caches it in-process for 60 seconds. Returns the theme package id, or `@bermooda/theme-default` when unset. Used by `loadStorefrontPageContext`.
 
-Prefer [`loadStorefrontPageContext`](/docs/themes/slots/#page-context) in storefront loaders rather than calling this directly.
+Prefer [`loadStorefrontPageContext`](/docs/themes/slots/#page-context) in page functions rather than calling this directly.
 
 ## getStorefrontComponent
 
-`getStorefrontComponent(name, themeId)` is **sync** and client-safe. Resolves a single component by name from a registered theme. Import from `#/core/themes/storefront-components` (not from the server registry).
+`getStorefrontComponent(name, themeId)` is **sync** and server-only. Resolves a single component by name from a registered theme. Import from `#/core/themes/storefront-components` (not from the server registry). `storefrontPage` calls it for you; pages rarely need to.
 
-- Callers **must** pass `themeId` from loader data (`loadStorefrontPageContext` or `preloadStorefrontTheme`).
+- Callers **must** pass `themeId` (from `loadStorefrontPageContext` or `preloadStorefrontTheme`).
 - Returns `null` if `themeId` is missing or unknown, or if the component is not in `manifest.components`.
 - There is **no** silent fallback to the first registered theme.
 
@@ -89,16 +89,14 @@ const Layout = getStorefrontComponent('Layout', themeId);
 import { getSlotBlocks } from '#/core/themes/index.server';
 
 const blocks = await getSlotBlocks('home.hero');
-for (const { pluginId, component: Block } of blocks) {
-  // render <Block key={pluginId} />
-}
+// pass to the theme, which renders them with SlotBlocks from #/core/storefront/sdk
 ```
 
 Only enabled plugins contribute blocks. See [theme slots](/docs/themes/slots/) and [plugin storefront blocks](/docs/plugins/blocks/).
 
 ## getSlotBlocksMap
 
-`getSlotBlocksMap(slotNames)` is async. Returns an object keyed by slot name where each value is the ordered block array for that slot. Use this when a loader needs to hydrate multiple slots in one pass and pass a consistent `slotBlocks` map to the theme.
+`getSlotBlocksMap(slotNames)` is async. Returns an object keyed by slot name where each value is the ordered block array for that slot. Use this when a page function needs multiple slots in one pass and pass a consistent `slotBlocks` map to the theme.
 
 ```js
 import { getSlotBlocksMap } from '#/core/themes/index.server';
@@ -119,9 +117,9 @@ The names and storefront locations are listed on [Slots](/docs/themes/slots/).
 ## Notes and constraints
 
 - **Relative sibling imports.** Theme files must not import each other via `#/themes/…`; use relative paths. Keep `#/…` for core app modules.
-- **Client-safe runtime entry.** Theme `index.js` imports `defineTheme` from `#/core/themes/define`, not from the server-only registry. Component lookup uses `#/core/themes/storefront-components`.
-- **Server-only registry.** `app/core/themes/index.server.js` must never be imported in client code. The `.server.js` suffix enforces this in React Router / Vite builds.
-- **Own npm dependencies.** Themes may list packages in `package.json` `dependencies`. Install them into the theme folder (`npm install` in that directory — the CLI and `npm run extensions:install` / `extensions:install-deps` do this). Prefer `peerDependencies` for shared shop libraries (`react`, `react-dom`, `react-router`). Vite resolves nested `app/themes/<slug>/node_modules` from theme source during build and forces those runtime deps into the SSR bundle via `ssr.noExternal`.
+- **Runtime entry.** Theme `index.js` imports `defineTheme` from `#/core/themes/define`, not from the server-only registry.
+- **Server-only registry.** Theme code never imports `app/core/themes/index.server.js` or any other `*.server` module. The asset server refuses to send them to the browser.
+- **Own npm dependencies.** Themes may list packages in `package.json` `dependencies`. Install them into the theme folder (`npm install` in that directory; the CLI and `npm run extensions:install` / `extensions:install-deps` do this). Prefer `peerDependencies` for shared shop libraries (`remix`). Packages an island imports in the browser also go in `bermooda.browserPackages`. Themes run from source and resolve their packages from `app/themes/<slug>/node_modules` at runtime, so those installs must exist wherever the shop runs; the Docker image keeps them. Ship a `package-lock.json` so every install gets the same versions.
 - **In-memory registry.** The registry is process-local. In a multi-process deployment every process registers themes independently at startup from the same source files, so the registry is consistent across processes without shared state.
 - **Single-process `activeTheme` caches.** `resolveActiveTheme` / `preloadStorefrontTheme` use in-process TTL caches. Multi-instance deploys may lag until each process’s TTL expires (or restart), even though the activating process busts its own cache immediately.
 - **i18n catalogs.** `loadMessages` merges core + active theme slug + plugins in `pluginOrder ∩ enabledPlugins`. `setActiveTheme` and plugin enable/order changes bust the `i18n:` cache prefix.

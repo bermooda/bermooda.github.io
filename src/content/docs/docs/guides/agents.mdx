@@ -17,7 +17,7 @@ You want all three in layers, not a single winner.
 | **MCP server** (`@bermooda/mcp`) | Agent UX: typed tools, auth, discovery in Cursor and Claude |
 | **CLI** (`@bermooda/cli`) | Install, update, plugins, themes, local bootstrap |
 
-Agents talk to MCP with native tools. MCP calls the Admin API over HTTP with a `berm_` key. The CLI seeds the app and writes bootstrap credentials so MCP can connect. Domain workflows stay in `app/core/*` — MCP does not import Prisma or core modules.
+Agents talk to MCP with native tools. MCP calls the Admin API over HTTP with a `berm_` key. The CLI seeds the app and writes bootstrap credentials so MCP can connect. Domain workflows stay in `app/core/*`, and MCP never touches the shop's database or imports its modules.
 
 ```
 agents ──native tools──► MCP ──HTTP Bearer berm_ key──► Admin REST API ──► app/core
@@ -78,6 +78,8 @@ MCP is a thin facade over `/api/admin/v1`. Tools are grouped by intent, not one-
 - Reports (overview, sales, ops, customers, inventory, exports)
 
 API keys support granular scopes (`products:write`, and so on) with `admin` as a super-scope. Admin API mutations are audited with `actorType: api_key`.
+
+When a call fails, the tool result carries the API's status, error message and response body. Since bermooda 0.14, database errors come back with plain messages and the codes `DB_UNIQUE_VIOLATION` (a duplicate value) and `DB_RECORD_NOT_FOUND`, in place of Prisma's `P2002` and `P2025`. `upload_media` and `import_products_csv` take files up to 20 MiB; the shop answers a larger request with `413`.
 
 ## Related
 

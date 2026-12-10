@@ -13,9 +13,11 @@ const sourcesHtml = `<span class="text-white/40"># npm (default), optionally pin
 
 const manifestHtml = `{
   <span class="text-sky-300">"name"</span>: <span class="text-emerald-300">"@acme/bermooda-plugin-loyalty"</span>,
+  <span class="text-sky-300">"type"</span>: <span class="text-emerald-300">"module"</span>,
   <span class="text-sky-300">"bermooda"</span>: {
-    <span class="text-sky-300">"id"</span>: <span class="text-emerald-300">"loyalty"</span>,
-    <span class="text-sky-300">"engine"</span>: <span class="text-emerald-300">"&gt;=0.13.0"</span>
+    <span class="text-sky-300">"slug"</span>: <span class="text-emerald-300">"loyalty"</span>,
+    <span class="text-sky-300">"engine"</span>: <span class="text-emerald-300">"&gt;=0.14.0"</span>,
+    <span class="text-sky-300">"contract"</span>: <span class="text-amber-200">2</span>
   }
 }`;
 
@@ -23,6 +25,10 @@ const guarantees = [
 	{
 		title: 'Engine checked first',
 		body: 'Each package declares a bermooda.engine semver range. Incompatible versions are rejected before anything is copied.',
+	},
+	{
+		title: 'Contract checked too',
+		body: 'Since 0.14 the shop renders only contract 2 (remix/component) themes and plugin UI. Adding or updating a React one prints a warning.',
 	},
 	{
 		title: 'Scripts off by default',
@@ -58,7 +64,7 @@ const guarantees = [
 			<CodeWindow title="package.json" html={manifestHtml} />
 		</div>
 
-		<ul class="mt-10 grid gap-8 sm:grid-cols-3">
+		<ul class="mt-10 grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
 			{
 				guarantees.map((item) => (
 					<li class="border-l-2 border-accent/30 pl-4">

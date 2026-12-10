@@ -34,11 +34,13 @@ Every plugin has a `package.json` for identity and display metadata:
   "name": "@bermooda/my-plugin",
   "version": "1.0.0",
   "description": "Adds a custom integration.",
+  "type": "module",
   "private": true,
   "bermooda": {
     "title": "My Plugin",
     "slug": "my-plugin",
-    "engine": ">=1.0.0",
+    "engine": ">=0.14.0",
+    "contract": 2,
     "settings": [{ "key": "apiKey", "label": "API Key", "type": "password" }]
   }
 }
@@ -53,17 +55,22 @@ Every plugin has a `package.json` for identity and display metadata:
 | `description` | `description` | no | Short description shown in admin. |
 | `title` | `bermooda.title` | yes | Human-readable display title shown in admin. |
 | `slug` | `bermooda.slug` | yes | Lowercase hyphenated URL and folder key. |
-| `engine` | `bermooda.engine` | yes | Semver range of compatible bermooda app versions (for example `>=1.0.0`). |
+| `engine` | `bermooda.engine` | yes | Semver range of compatible bermooda app versions (for example `>=0.14.0`). |
+| `contract` | `bermooda.contract` | UI only | Component contract: `2` (`remix/component`). `1` (React) UI is skipped. |
 | `settings` | `bermooda.settings` | no | Package-driven admin settings schema. |
+| `browserPackages` | `bermooda.browserPackages` | no | npm packages the plugin's islands import in the browser. |
 
 Rules:
 
 - `id` is the full `package.json` `name`, such as `@bermooda/plugin-meilisearch`.
+- `"type": "module"` is required. The server runs plugin source with Node, which treats `.js` files in any other package as CommonJS. A plugin without it stops the server at startup with an error that names its `package.json`.
 - `bermooda.slug` must match `^[a-z0-9]+(?:-[a-z0-9]+)*$`.
 - URLs use slug, not id: `/admin/plugins/<slug>/*` and `/apps/<slug>/*`.
 - Bundled folders use `app/plugins/<slug>/`. The folder name must equal `bermooda.slug`.
 - `enabledPlugins` and plugin data namespaces store full package ids.
 - `bermooda.engine` is checked against the shop root `package.json` `version`. The CLI rejects install and update when incompatible; at runtime, discovery logs and soft-skips incompatible plugins instead of failing startup.
+- `bermooda.contract` says how the plugin's UI (`blocks`, admin and storefront route components) is written: `1` for React (what a plugin without the field is), `2` for `remix/component`. Any other value makes the package malformed. Server-only plugins (hooks, providers, settings, such as `@bermooda/plugin-resend`) need no field and keep working. Since 0.14, discovery skips a contract 1 plugin that has UI and logs why. See [porting a React plugin](/docs/plugins/blocks/#porting-a-react-plugin).
+- `bermooda.browserPackages` lists the npm packages, installed in the plugin's `node_modules`, that its islands import in the browser. The asset server serves no others.
 - `adminRoutes` and `storefrontRoutes` do not belong in package metadata. Route presence is discovered from `admin/routes` and `storefront/routes` files.
 
 Setting field types: `text`, `select`, `toggle`, and `password`. Password values are encrypted at rest with AES-256-GCM (key derived from `BETTER_AUTH_SECRET`) and redacted when loaded for admin/API display. Leaving a password field blank on save keeps the existing value. Providers should read secrets with `getPluginSettingSecret(pluginId, key)` from `#/core/plugins/settings.server`.
@@ -112,7 +119,7 @@ Inside a plugin package (`app/plugins/<slug>/`):
 - Import **core app modules** with the `#/…` alias (for example `#/core/plugins/index.server`, `#/utils/logger.server`, `#/core/plugins/data/index.server`).
 - Outside plugins, the core app and routes continue to load plugins via `#/plugins/<slug>/…`.
 
-Oxlint enforces the sibling-import rule with `no-restricted-imports` on `app/plugins/**`. Direct `#/libs/prisma*` imports inside `app/plugins/**` are also blocked — prefer domain APIs in `app/core/*` and namespaced [plugin data storage](/docs/plugins/blocks/#plugin-data-storage).
+Oxlint enforces the sibling-import rule with `no-restricted-imports` on `app/plugins/**`. Direct `#/libs/db` and `drizzle-orm` imports inside `app/plugins/**` are also blocked. Prefer domain APIs in `app/core/*` and namespaced [plugin data storage](/docs/plugins/blocks/#plugin-data-storage).
 
 ## Next steps
 

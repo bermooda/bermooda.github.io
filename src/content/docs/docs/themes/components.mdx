@@ -5,7 +5,7 @@ description: Engine-required, route-required, and optional storefront components
 
 import { Aside } from '@astrojs/starlight/components';
 
-A theme’s `components` map is the contract between the engine, storefront routes, and the React tree. `defineTheme` enforces a small required set. Storefront routes expect a larger set and throw if those names are missing. A few helpers are optional.
+A theme’s `components` map is the contract between the engine and the storefront pages. Each entry is a `remix/component` component that renders on the server (see [Writing components](/docs/themes/writing-components/)). `defineTheme` enforces a small required set. Storefront pages expect a larger set and fail if those names are missing. A few helpers are optional.
 
 ## Engine-required components
 
@@ -19,11 +19,11 @@ Every theme must supply these names in its `components` map. `defineTheme` throw
 | `CategoryPage` | `/categories/:slug` — product listing for a category |
 | `CartPage` | `/cart` — shopping cart |
 | `CheckoutLayout` | `/checkout` — multi-step checkout shell (used as the page) |
-| `NotFoundPage` | Catch-all 404 (`routes/404.jsx`) |
+| `NotFoundPage` | Any URL nothing else answers, and pages that return 404 |
 
 ## Route-required components
 
-Storefront routes resolve these via `getStorefrontComponent` and **throw** if they are missing. Ship them in a complete theme even though `defineTheme` does not enforce them.
+Storefront pages resolve these via `getStorefrontComponent` and answer `503 Storefront unavailable` if one is missing. Ship them in a complete theme even though `defineTheme` does not enforce them.
 
 | Component name | Where it renders |
 | --- | --- |
@@ -57,14 +57,14 @@ Theme-internal helpers used by other theme components. Routes do not throw if th
 
 ## Layout ownership
 
-Storefront `_layout.jsx` does **not** render the theme `Layout`. It provides i18n context, menus, locale/currency, and layout [slot blocks](/docs/themes/slots/) to child routes via the loader.
+The storefront middleware (`app/routes/storefront/_layout.js`) does **not** render the theme `Layout`. It loads i18n, menus, locale and currency, and the layout [slot blocks](/docs/themes/slots/) into the request. Components read them with `getStorefront(handle)` from the storefront SDK.
 
-Theme page components **self-wrap** with `Layout` (nav and footer chrome). Route modules must **not** wrap `Layout` around theme pages — including `routes/404.jsx`, which renders only `NotFoundPage`. Themes must wrap `NotFoundPage` the same way as other pages (for example `StorefrontShell` in `@bermooda/theme-default`).
+Theme page components **self-wrap** with `Layout` (nav and footer chrome), `NotFoundPage` included. `@bermooda/theme-default` does this with its `StorefrontShell`. Storefront pages must **not** wrap `Layout` around theme pages.
 
 <Aside type="caution" title="Pages own chrome">
-If a theme page forgets to wrap `Layout`, that route renders without nav and footer. The 404 page is included: `NotFoundPage` must self-wrap, because `routes/404.jsx` does not add `Layout`.
+If a theme page forgets to wrap `Layout`, that page renders without nav and footer. The 404 page is no exception: `NotFoundPage` must self-wrap too.
 </Aside>
 
-The sole route-owned `Layout` exception is the plugin apps host (`storefront/apps/$pluginId.jsx` at `/apps/:pluginId/*`). Plugin storefront pages are not theme pages and cannot import theme `Layout` without coupling, so that dispatcher resolves `Layout` once and wraps plugin content (and status messages). See [plugin storefront routes](/docs/plugins/blocks/#storefront-routes).
+The only page-owned `Layout` is the plugin apps host (`app/routes/storefront/apps/$pluginId.js` at `/apps/:pluginId/*`). Plugin storefront pages are not theme pages and cannot import theme `Layout` without coupling, so that dispatcher resolves `Layout` once and wraps plugin content (and status messages). See [plugin storefront routes](/docs/plugins/blocks/#storefront-routes).
 
-Account routes use optional-but-route-required `AccountLayout` from `account/_layout.jsx`. The checkout page **is** `CheckoutLayout` — not a nested layout wrapper around other theme pages.
+The account area wraps each page in the theme's `AccountLayout`, which receives `customer`. The checkout page **is** `CheckoutLayout`, not a nested layout wrapper around other theme pages.

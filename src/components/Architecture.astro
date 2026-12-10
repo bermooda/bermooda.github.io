@@ -3,20 +3,20 @@ import CodeWindow from './CodeWindow.astro';
 
 const treeHtml = `<span class="text-white/40">app/</span>
   <span class="text-accent">core/</span>       <span class="text-white/40"># catalog, cart, orders, payments</span>
-  <span class="text-sky-300">libs/</span>       <span class="text-white/40"># auth, Prisma, queue, SDKs</span>
+  <span class="text-sky-300">libs/</span>       <span class="text-white/40"># auth, Drizzle, queue, SDKs</span>
   <span class="text-violet-300">routes/</span>     <span class="text-white/40"># storefront, admin, API, webhooks</span>
   <span class="text-emerald-300">themes/</span>     <span class="text-white/40"># active theme renders the shop</span>
   <span class="text-amber-200">plugins/</span>    <span class="text-white/40"># hooks, blocks, providers</span>
-  components/ <span class="text-white/40"># admin / auth / UI primitives</span>`;
+  <span class="text-rose-300">ui/</span>         <span class="text-white/40"># admin pages, UI kit, islands</span>`;
 
 const notes = [
 	{
 		title: 'Thin routes',
-		body: 'Loaders and actions call app/core/*. Keep HTTP at the edge of the system.',
+		body: 'Route handlers parse the request, call app/core/*, and render a page. HTTP stays at the edge.',
 	},
 	{
-		title: 'Themes stay client-safe',
-		body: 'Storefront UI receives data via props. Themes do not import server core modules.',
+		title: 'Pages render on the server',
+		body: 'Themes and admin pages are remix/component components that get their data as props. Only small islands run in the browser.',
 	},
 	{
 		title: 'Plugins register, they don’t fork',

@@ -29,7 +29,7 @@ Runtime fields you can pass:
 | --- | --- |
 | `hooks` | Map of event name → handler, usually from `defineHooks()` |
 | `providers` | Map of provider key → spec from `defineProvider()` |
-| `blocks` | Map of slot name → React component. See [blocks](/docs/plugins/blocks/). |
+| `blocks` | Map of slot name → `remix/component` component. See [blocks](/docs/plugins/blocks/). |
 | `onEnable` | `async (ctx) => {}` — runs after hooks and providers are wired |
 | `onDisable` | `async (ctx) => {}` — runs before hooks and providers are removed |
 
@@ -55,7 +55,7 @@ const hooks = defineHooks({
 **Throws:** `Error` if any handler is not a function.
 
 <Aside type="caution" title="Handlers do not receive ctx">
-Hook handlers receive the event payload as their only argument. They do not receive `ctx`. If a handler needs Prisma, settings, or other services, import those modules at the top of the file. Prefer domain APIs in `app/core/*` over raw Prisma.
+Hook handlers receive the event payload as their only argument. They do not receive `ctx`. If a handler needs settings or other services, import those modules at the top of the file. Prefer domain APIs in `app/core/*` over raw database access.
 </Aside>
 
 ## defineProvider
@@ -194,7 +194,7 @@ Admin UI toggles should call `setPluginEnabledState` rather than `enable` / `dis
 
 ```js
 {
-  db,          // Prisma client — deprecated escape hatch; prefer domain APIs
+  db,          // Drizzle database — deprecated escape hatch; prefer domain APIs
   settings,    // get/set (global) + getPluginSetting/setPluginSetting (namespaced)
   plugin,      // namespaced PluginData store — prefer this for KV state
   logger,      // Pino logger scoped to this plugin
@@ -208,16 +208,16 @@ Isolation guidance:
 
 - Prefer `ctx.plugin` (`PluginData`) for plugin-owned state. See [plugin data storage](/docs/plugins/blocks/#plugin-data-storage).
 - Prefer `ctx.settings.getPluginSetting` / `setPluginSetting` or package-driven helpers in `#/core/plugins/settings.server` (`loadPluginSettings`, `getPluginSettingValue`, `getPluginSettingSecret`) over unnamespaced `ctx.settings.get/set`.
-- Prefer domain APIs in `app/core/*` over raw Prisma.
+- Prefer domain APIs in `app/core/*` over raw database access.
 - Avoid `ctx.db` except as a last resort.
 
 ### ctx.db
 
-The Prisma client instance. This is a **deprecated escape hatch** — prefer domain APIs in `app/core/*` and namespaced `ctx.plugin` storage. Raw Prisma access bypasses domain invariants (stock, totals, fulfillment status, and similar) and can leave the shop inconsistent.
+The shop's [Drizzle](https://orm.drizzle.team) database, queried like `ctx.db.query.<table>.findMany({ where, with })`. Before 0.14 it was a Prisma client. This is a **deprecated escape hatch**. Prefer domain APIs in `app/core/*` and namespaced `ctx.plugin` storage. Raw database access bypasses domain invariants (stock, totals, fulfillment status, and similar) and can leave the shop inconsistent.
 
-Use `ctx.db` only when no domain API covers the read or write you need (for example ad-hoc reporting queries). Do not mutate orders, inventory, or payments through Prisma directly.
+Use `ctx.db` only when no domain API covers the read or write you need (for example ad-hoc reporting queries). Do not mutate orders, inventory, or payments through it directly.
 
-Plugins cannot define their own Prisma models. All plugin-specific persistence must go through `ctx.plugin`.
+Plugins cannot define their own tables. All plugin-specific persistence must go through `ctx.plugin`.
 
 ### ctx.settings
 

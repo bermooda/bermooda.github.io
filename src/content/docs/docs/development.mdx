@@ -7,15 +7,17 @@ import { Aside } from '@astrojs/starlight/components';
 
 Use a git checkout of [bermooda/bermooda](https://github.com/bermooda/bermooda) when you are contributing to the platform itself. To scaffold a merchant shop from the published app, use [`bermooda install`](/docs/getting-started/) instead.
 
+You need **Node.js ≥ 24.3**.
+
 ## Setup
 
 ```bash
 npm install
-npm run setup          # .env + config + prisma generate/migrate + default theme
+npm run setup          # .env + config + db:migrate + default theme
 npm run seed           # optional demo catalog + admin
 ```
 
-`npm run setup` creates `.env` from `.env.example` when missing, generates Prisma clients, applies migrations, and installs the default theme.
+`npm run setup` creates `.env` from `.env.example` when it is missing, writes `bermooda.config.js`, applies the database migrations (`npm run db:migrate`), and installs the default theme.
 
 ## Development server
 
@@ -24,12 +26,14 @@ npm run seed           # optional demo catalog + admin
 npm run dev
 
 # Plain env file (no 1Password):
-npx react-router dev --port 3000 --host
+npm run dev:server     # PORT=4000 npm run dev:server for another port
 # or, with the CLI installed:
 bermooda dev
 ```
 
 App: [http://localhost:3000](http://localhost:3000). Admin is at `/admin`.
+
+The dev server runs `server.js` from source. When you edit a server module, it restarts. Browser modules (islands) are compiled by the asset server at `/_assets` on the next request, so a reload picks them up. The Tailwind CLI watches next to it and rebuilds the stylesheet as classes change. There is no Vite and no bundle step.
 
 ## Common scripts
 
@@ -42,28 +46,40 @@ App: [http://localhost:3000](http://localhost:3000). Admin is at `/admin`.
 | Tests | `npm run test` |
 | Lint | `npm run lint` |
 | Format | `npm run fmt` |
-| Production build | `npm run build` |
-| New migration | `npm run prisma:migrate -- --name <name>` |
+| Production build (stylesheet) | `npm run build` |
+| New migration | `npm run db:generate -- --name <name>` |
+| Apply migrations | `npm run db:migrate` |
 
 ## Architecture at a glance
 
 ```
+server.js     # Starts the router of app/router.js
 app/
   core/       # Domain workflows (catalog, cart, orders, payments, …)
-  libs/       # Infrastructure (auth, Prisma, queue, alerting, SDKs)
-  routes/     # Storefront, admin, API, webhooks, auth
+  libs/       # Infrastructure (auth, database, queue, alerting, SDKs)
+  routes/     # Handlers: storefront, admin, API, webhooks, auth
+  routes.js   # The route map: every URL the shop serves
+  ui/         # Page shell, admin pages, UI kit and islands
+  emails/     # Transactional email templates (remix/component)
   themes/     # Storefront themes (active theme renders the shop)
   plugins/    # Hook-based extensions (blocks, admin pages, providers)
-  components/ # Shared admin / auth / UI primitives
+db/
+  migrations/ # Drizzle migrations, one folder per dialect
+  seed.js     # Demo data
 ```
 
-- **Routes** stay thin: loaders and actions call `app/core/*`.
-- **Themes** receive data via props and loaders; they do not import server core modules.
-- **Plugins** register hooks, providers, and optional admin/storefront UI.
+- **Routes** stay thin. A handler parses the request, calls `app/core/*`, and renders a page or returns a response. Forms post back to their own URL.
+- **Pages** are `remix/component` components rendered on the server. Code that runs in the browser is an island in a `public/` folder; the asset server serves nothing else.
+- **Themes** receive data as props; they do not import server core modules.
+- **Plugins** register hooks, providers, and optional admin and storefront UI.
+
+Imports inside `app/` use the `#/*` alias (mapped to `./app/*` through the `imports` field of `package.json`) and name the file, extension included: `#/core/cart/index.server.js`, `./page.jsx`. Node resolves them natively, and `npm run lint` reports an import without an extension.
+
+React, React Router and their UI libraries are not dependencies, and `npm run lint` blocks imports of them in `app/`. For the Remix v3 APIs, read the docs of the installed version in `node_modules/remix/`.
 
 ## Reset local SQLite
 
-Delete `prisma/dev.db` and re-run `npm run setup`.
+Delete `db/dev.db` and re-run `npm run setup`.
 
 <Aside type="tip">
 For a production-shaped database locally, point `DATABASE_URL` at PostgreSQL. See [PostgreSQL](/docs/guides/postgres/).
@@ -71,7 +87,7 @@ For a production-shaped database locally, point `DATABASE_URL` at PostgreSQL. Se
 
 ## Contributing
 
-Issues and pull requests that improve the commerce core, themes, plugins, docs, or developer experience are welcome. Prefer small, focused changes that match patterns in nearby files.
+Issues and pull requests that improve the commerce core, themes, plugins, docs, or developer experience are welcome. Prefer small, focused changes that match patterns in nearby files. A change that affects shops, themes or plugins adds a note to `docs/upgrading/remix-v3.md` in the repository.
 
 ```bash
 npm run test

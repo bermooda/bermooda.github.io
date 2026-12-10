@@ -8,17 +8,17 @@ const capabilities = [
 	{
 		cmd: 'dev · start',
 		title: 'Run it',
-		body: 'dev serves storefront, admin, and API on port 3000. start runs production and builds first if build/ is missing.',
+		body: 'dev serves storefront, admin, and API on port 3000 and picks the right dev server for the shop. start runs production and builds first if build/ is missing.',
 	},
 	{
 		cmd: 'update',
 		title: 'Stay current',
-		body: 'Fast-forwards a git checkout or merges core paths from the latest release, then reinstalls and migrates.',
+		body: 'Fast-forwards a git checkout or merges core paths from the latest release, deletes the files a release dropped, then reinstalls and migrates.',
 	},
 	{
 		cmd: 'theme',
 		title: 'Swap the storefront',
-		body: 'Add, update, remove, or list themes from npm, a local path, git, or a tarball. --activate switches to it.',
+		body: 'Add, update, remove, or list themes from npm, a local path, git, or a tarball. --activate switches to it, and a React theme that 0.14 would skip gets a warning.',
 	},
 	{
 		cmd: 'plugin',

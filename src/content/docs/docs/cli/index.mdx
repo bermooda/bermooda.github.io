@@ -15,7 +15,11 @@ On `install`, the CLI downloads the shop app from [bermooda/bermooda](https://gi
 npm i -g @bermooda/cli@latest
 ```
 
-Requires **Node.js ≥ 24**. After install, `bermooda` is available globally.
+The CLI runs on **Node.js ≥ 22.22**. Shops on bermooda 0.14 and later run on the Remix v3 server and need **Node.js ≥ 24.3**, so install that if you plan to run a shop on the same machine. After install, `bermooda` is available globally.
+
+<Aside type="caution" title="Updating a shop to 0.14">
+Update the CLI to 1.5 or later before you update a shop to bermooda 0.14. Older versions don't know the Remix layout, and they don't warn about the React themes and plugins that 0.14 skips. Read [Upgrading to 0.14](/docs/upgrading/) first.
+</Aside>
 
 ## What the CLI is for
 

@@ -1,24 +1,61 @@
 ---
 title: Testing
-description: Vitest unit and server projects, file naming, factories, Prisma mocks, and 80% coverage on app/core.
+description: Tests on Node's test runner with remix/assert, a real database per test file, factories, mocks, and 80% coverage on app/core.
 ---
 
 import { Aside } from '@astrojs/starlight/components';
 
-bermooda’s test suite uses [Vitest](https://vitest.dev/) with two projects: **unit** in happy-dom (browser-like) and **server** in Node. Fast, isolated unit tests stay separate from server code that needs Node APIs or Prisma.
+bermooda's tests run on Node's test runner (`node --test`). They use `describe`, `it` and `mock` from `node:test`, and `expect` from `remix/assert`. Vitest was removed in 0.14.
 
-Tests exercise behavior through mocks and factories rather than a real database. Prisma is mocked at the module level in server tests. A DB-per-worker pattern is available when an integration test needs a real SQLite file.
+Tests check behavior against a real database. Each test file gets its own copy of a migrated database, inserts the rows it needs, and asserts on what the code returns and writes. Mock collaborators such as email, payment providers or other domains when a test is about one module.
+
+## Writing a test
+
+Each test file runs in its own process.
+
+```js
+import { beforeEach, describe, it } from 'node:test';
+
+import { expect } from 'remix/assert';
+
+import { Cart } from '#/libs/db/schema/index.server.js';
+
+import { resetDatabase } from '#/test/helpers/db.js';
+import { fn, mockModule } from '#/test/helpers/mock.js';
+import { insertRow } from '#/test/helpers/rows.js';
+
+await mockModule('#/core/events/job.server.js', { queueEmit: fn() });
+
+// Mocks apply to later imports only: import what they affect afterwards.
+const { getCart } = await import('#/core/cart/index.server.js');
+
+describe('getCart', () => {
+  beforeEach(resetDatabase);
+
+  it('reads the cart', async () => {
+    const cart = await insertRow(Cart, { token: 't1' });
+    expect((await getCart('t1'))?.id).toBe(cart.id);
+  });
+});
+```
+
+- `mockModule(specifier, exports)` replaces an app module, like `vi.mock` with a factory. The real module is not evaluated, and any export you leave out is `undefined`. Pass `{ actual: true }` to keep the real exports you don't replace.
+- Call `mockModule` before you import the modules it affects, and import those with `await import()`.
+- `fn()` mocks have `mockResolvedValue`, `mockReturnValue`, `mockRejectedValue`, their `*Once` forms, and `mockImplementation`. Read calls as `spy.mock.calls[i].arguments`. Importing `mock.js` clears every call history after each test.
+- `spyOn(object, method)`, `importFresh(specifier)`, `stubEnv` and `stubGlobal` cover the rest of what tests used from Vitest.
+- `expect` from `remix/assert` is strict and has no `expect.any` or nested `expect.objectContaining`. For partial matches, use `#/test/helpers/expect.js`: `expectCalledWith(spy, match.objectContaining({ id: 'c1' }), match.any(String))`, `expectMatchObject` and `expectNthCalledWith`.
+- There is no `it.each`: loop over the rows and call `it` for each.
 
 ## File naming
 
-| Pattern | Environment | Purpose |
-| --- | --- | --- |
-| `app/**/*.test.js` | happy-dom | Unit tests for pure logic, utilities, hooks |
-| `app/**/*.test.jsx` | happy-dom | Unit tests for JSX/React components |
-| `app/**/*.test.server.js` | Node | Server tests: Prisma services, loaders, adapters |
-| `app/**/*.test.server.jsx` | Node | Server tests for `.jsx` route modules (actions) |
+| Pattern | Purpose |
+| --- | --- |
+| `app/**/*.test.js` | Pure logic and utilities |
+| `app/**/*.test.jsx` | JSX (`remix/component`) |
+| `app/**/*.test.server.js` | Server modules: core services, adapters, route handlers |
+| `app/**/*.test.server.jsx` | Server tests that render JSX (pages, emails) |
 
-The `.test.server.js` / `.test.server.jsx` suffix keeps server files out of the unit project.
+Every file runs in Node. The `.server` suffix marks a test of a server-only module; it does not pick an environment.
 
 Place each test next to the module it covers. Named modules wrap into a folder with an `index` entry so the test mirrors that name:
 
@@ -30,37 +67,52 @@ app/libs/error.server.js + error.server.test.js
   → app/libs/error/index.server.js + index.test.server.js
 ```
 
-Dynamic-segment and layout routes keep their filenames (`$provider.test.jsx`, `_layout.test.jsx`).
-
-Examples:
+Dynamic-segment and layout routes keep their filenames (`$provider.test.js`, `_signed-in-layout.test.js`).
 
 ```
-app/core/cart/index.test.server.js              # Mirrors index.server.js — Prisma mock, Node
-app/core/cart/lines/index.test.js               # Pure logic, happy-dom
-app/components/admin/slug-field/index.test.jsx  # React component, happy-dom
-app/routes/webhooks/$provider.test.jsx          # Route module, Node
+app/core/cart/index.test.server.js          # Mirrors index.server.js, real test database
+app/core/cart/lines/index.test.js           # Pure logic
+app/ui/public/icons/icons.test.server.jsx   # Components rendered to HTML
+app/routes/webhooks/$provider.test.js       # Route handler through fetchApp
 ```
+
+Route tests send requests through the whole router with `fetchApp` from `#/test/helpers/router.js`.
 
 ## Commands
 
 | Command | Description |
 | --- | --- |
-| `npm run test` | Run all tests once (`vitest run`) |
-| `npm run test:watch` | Watch mode |
-| `npm run test:coverage` | Run all tests and emit coverage |
+| `npm run test` | Run every test once |
+| `npm run test:watch` | Re-run on file change (`node --test --watch`) |
+| `npm run test:coverage` | Run the tests with the `app/core` coverage report |
 
-Both projects run together by default. Target one:
+Paths narrow the run, and other arguments go to `node --test` (write a flag's value with `=`):
 
 ```bash
-npx vitest run --project unit
-npx vitest run --project server
+npm run test -- app/core/cart
+npm run test -- app/emails --test-update-snapshots
+npm run test -- --test-name-pattern=checkout
 ```
 
-Both projects load `app/test-setup.js` first: `@testing-library/jest-dom` matchers and `vi.clearAllMocks()` after every test. The `#` path alias maps to `./app`.
+`app/test/global-setup.js` runs once before the files. It sets `NODE_ENV=test` (unless set), migrates the template database, and gives each test file its own in-memory queue database.
+
+The shop's `npm run test` does not run test files inside installed themes and plugins. Test an extension in its own repository.
+
+## Test database
+
+`resetDatabase()` from `#/test/helpers/db.js` empties every table; call it in `beforeEach`. `#/test/helpers/rows.js` inserts rows with the least a test has to spell out: `insertRow(Table, values)`, `insertRows`, `insertCustomer()`, `insertProduct()`, `insertVariant()`, `insertLocation()` and `insertOrder()`.
+
+The tests run on SQLite by default. With a `postgresql://` URL they run on Postgres, using one database copy per test file, all dropped at the end:
+
+```bash
+DATABASE_URL=postgresql://postgres@localhost:5432/bermooda_test npm run test
+```
+
+Run both when a change touches queries.
 
 ## Factories
 
-Factories live in `app/test/factories/`. Each returns a complete, valid shape with defaults. Pass an overrides object to customize fields.
+Factories in `app/test/factories/` return plain objects with defaults, for tests that need a shape without a database row. Pass an overrides object to customize fields.
 
 ```js
 import { makeUser } from '#test/factories/user.js';
@@ -78,55 +130,18 @@ const user = makeUser({ role: 'ADMIN' });
 | `makeOrder(overrides)` | `order.js` | Order shape |
 | `makeSetting(overrides)` | `setting.js` | Setting shape |
 
-Factories compose. Build a cart around a priced variant:
-
-```js
-const variant = makeVariant({ price: 2999 });
-const product = makeProduct({ variants: [variant] });
-const line = makeCartLine({ variantId: variant.id, quantity: 2 });
-const cart = makeCart({ lines: [line] });
-```
-
-## Prisma mock
-
-`makePrismaMock(models)` in `app/test/helpers/mocks.js` returns a mock client. Pass model name strings; each model gets `findUnique`, `findFirst`, `findMany`, `create`, `update`, `upsert`, `delete`, `deleteMany`, and `count`, plus `$transaction`.
-
-```js
-import { makePrismaMock, makeLoggerMock } from '#test/helpers/mocks.js';
-import { vi } from 'vitest';
-
-const db = makePrismaMock(['cart', 'cartLine', 'product']);
-const logger = makeLoggerMock();
-
-vi.mock('#core/db.server.js', () => ({ db }));
-
-test('adds a line to the cart', async () => {
-  db.cart.findUnique.mockResolvedValue(makeCart());
-  db.cartLine.create.mockResolvedValue(makeCartLine());
-
-  const result = await addLineToCart(db, { cartId: 'c1', variantId: 'v1' });
-
-  expect(db.cartLine.create).toHaveBeenCalledOnce();
-  expect(result.lines).toHaveLength(1);
-});
-```
-
-`makeLoggerMock()` returns `info`, `warn`, `error`, and `debug` as `vi.fn()`.
-
-Request helpers live in `app/test/helpers/request.js` for loader and action tests. `getTestDatabaseUrl(workerId)` in `db.js` returns a per-worker SQLite URL (`DATABASE_URL_TEST`, or a file under `/tmp` named `bermooda-test-` plus the worker id) for integration tests that need a real file.
+`makeLoggerMock()` in `mock.js` returns a logger with `info`, `warn`, `error`, `debug` and `child`, all `fn()`.
 
 ## Coverage
 
-Coverage uses the v8 provider and is scoped to `app/core/**`. Every file in that tree is included whether or not it has a test. CI enforces **80%** on statements, branches, functions, and lines. Dropping below any threshold fails `npm run test:coverage`.
+`npm run test:coverage` uses Node's coverage, scoped to `app/core`. It fails below **80%** lines, branches or functions. Node has no statements metric, and it reports only the files some test loads.
 
 ```bash
 npm run test:coverage
 ```
 
-The report is written to `coverage/` and printed to the terminal. Open `coverage/index.html` for line-by-line detail.
-
-Focus tests on `app/core` domains: totals, cart, checkout, orders, plugins, themes, providers, i18n, currency, Stripe, webhooks, discounts, inventory, and auth boundaries.
+The report prints to the terminal with the uncovered lines of each file.
 
 <Aside type="note">
-CI runs lint, build, and `npm run test:coverage` on every pull request. A coverage regression that drops `app/core/**` below 80% blocks the PR.
+CI runs lint, build and `npm run test` on every pull request. Check coverage locally with `npm run test:coverage` before you open one.
 </Aside>

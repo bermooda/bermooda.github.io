@@ -24,7 +24,7 @@ A machine-readable [OpenAPI description](https://github.com/bermooda/bermooda/bl
 
 ## Errors
 
-Every error response is JSON with a human-readable `error` string and a machine-readable `code`:
+Error responses from the API handlers are JSON with a human-readable `error` string and a machine-readable `code`:
 
 ```json
 { "error": "Invalid API key", "code": "KEY_INVALID" }
@@ -36,8 +36,23 @@ Every error response is JSON with a human-readable `error` string and a machine-
 | 401 | Missing or invalid API key |
 | 403 | API key lacks the required scope |
 | 404 | Resource not found |
-| 405 | Method not allowed |
+| 405 | Method not allowed (plain text, with an `Allow` header) |
+| 409 | Conflict with the current state (see `code`) |
+| 413 | Request body too large |
 | 422 | Business logic error (see `code`) |
+| 429 | Rate limit exceeded |
+
+Database errors use their own codes with plain messages: `DB_UNIQUE_VIOLATION` for a duplicate value (`"A record with that value already exists."`) and `DB_RECORD_NOT_FOUND` for a missing record. Their HTTP statuses are the same as before 0.14. Responses never carry SQL. A body field that is not a known column is ignored.
+
+The router answers some requests before any API handler runs, so their bodies are plain text: a method a URL does not handle gets `405` with an `Allow` header (`Method Not Allowed: GET`), and a body over the size limit gets `413`. Check the status, not the body, for those.
+
+### Body size
+
+Request bodies may carry up to 1 MiB. `POST /api/admin/v1/media` and `POST /api/admin/v1/imports` take up to 20 MiB.
+
+<Aside type="note" title="Changed in 0.14">
+Duplicate and missing-record errors used Prisma's codes (`P2002`, `P2025`) before 0.14, and wrong methods answered `400` or a JSON `405`. Clients that matched on those should switch to the codes above. See [Upgrading to 0.14](/docs/upgrading/).
+</Aside>
 
 ## Next steps
 

@@ -74,6 +74,8 @@ Create the first admin when onboarding is still available (same gate as the Admi
 
 **Body:** `{ "name": "...", "email": "...", "password": "...", "confirmPassword": "..." }` — `confirmPassword` defaults to `password` when omitted.
 
+Once onboarding is closed, a shop without `SETUP_TOKEN` answers `401` with `code: "SETUP_TOKEN_REQUIRED"`. With a valid token it answers `409` after setup.
+
 ### Create the first API key
 
 `POST /api/admin/v1/setup/api-key`

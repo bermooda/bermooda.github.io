@@ -1,0 +1,120 @@
+---
+title: Upgrading to 0.14
+description: What changed when bermooda moved from React Router to Remix v3 and from Prisma to Drizzle, and what to do about it.
+---
+
+import { Aside, Steps } from '@astrojs/starlight/components';
+
+bermooda 0.14 runs on [Remix v3](https://github.com/remix-run/remix). React Router, React and Vite are gone: every page renders on the server with `remix/component`, and Node runs the app from source. The same release replaced Prisma with [Drizzle ORM](https://orm.drizzle.team) and Vitest with Node's test runner.
+
+Pages, the admin and the REST API work as before for shoppers and staff. Themes and plugins with UI need a port, and the deploy steps change.
+
+bermooda is below 1.0, so this ships as a minor release. The full, phase-by-phase notes are in [`docs/upgrading/remix-v3.md`](https://github.com/bermooda/bermooda/blob/master/docs/upgrading/remix-v3.md) in the repository. This page covers what most shops need.
+
+## Update a shop
+
+<Steps>
+
+1. Install Node.js 24.3 or later. The `remix` package requires it.
+
+2. Update the CLI to 1.5 or later:
+
+   ```bash
+   npm install -g @bermooda/cli@latest
+   ```
+
+3. Update the shop:
+
+   ```bash
+   bermooda update
+   ```
+
+   The CLI merges the new release, deletes the React Router, React and Vite files that 0.14 dropped, runs `npm install`, and applies migrations. It then lists every installed theme and plugin the new version will skip.
+
+4. Install a contract 2 theme. `@bermooda/theme-default` 0.3 is one:
+
+   ```bash
+   bermooda theme update @bermooda/theme-default
+   ```
+
+   Until a contract 2 theme is active, storefront pages answer `503 Storefront unavailable`.
+
+5. Update or remove each plugin the CLI listed. Server-only plugins, such as `@bermooda/plugin-resend`, keep working.
+
+6. Start the shop and check the storefront and admin.
+
+</Steps>
+
+<Aside type="caution" title="Database migration">
+`npm run db:migrate` replaces `npx prisma migrate deploy`. Its first run takes over the database Prisma created and keeps your data. A database with Prisma migration history must be on 0.13's last migration (`20261209101052_credential_account_id_is_user_id`); if it is not, the command stops and asks you to run `npx prisma migrate deploy` with 0.13 first. A Postgres database set up with `prisma db push` is taken as the 0.13 schema. See [PostgreSQL](/docs/guides/postgres/#coming-from-prisma-013-and-older).
+</Aside>
+
+## Shop owners
+
+### Running and deploying
+
+- `npm start` runs `server.js` from source. `npm run build` only installs extension dependencies and compiles the stylesheet; there is no `build/client` or `build/server`. Deploy the whole checkout.
+- Run `npm run db:migrate` on every deploy, before `npm start`. In Docker, run it in the container: the image no longer generates a Prisma client.
+- `bermooda.config.js` is read at startup, so a change needs a restart, not a rebuild.
+- Node loads `.env` itself. Variables already set in the environment win over the file. `PORT` and `HOST` work as before.
+- On `SIGTERM` the server lets requests in flight finish for up to 10 seconds.
+- `npm run dev:server` (or `bermooda dev`) starts the dev server; `npx react-router dev` no longer does.
+- If you run your own Dockerfile, copy `tsconfig.json` and `db/` into the image, and drop `prisma generate`. Without `tsconfig.json`, `npm start` fails with `Cannot find package 'react'`.
+
+### Files and settings
+
+- The default SQLite file is `db/dev.db` (it was `prisma/dev.db`). A `DATABASE_URL` that still names the old file keeps working.
+- `__VITE_ADDITIONAL_SERVER_ALLOWED_HOSTS` does nothing anymore. Remove it from `.env`.
+- `/_assets/*` is reserved for browser modules and styles.
+- Run `npm install` after updating: React, Prisma, Vitest and Vite are no longer dependencies.
+
+### Behavior changes
+
+- Customer and admin sign-in, sign-up and password reset work without JavaScript.
+- Unknown URLs, and products, categories or pages that don't exist, render the theme's 404 page with status 404.
+- Request bodies are capped at 1 MiB, and at 20 MiB for uploads (product images, CSV import, plugin admin pages, the admin API's media and import endpoints). A larger request gets `413`. Raise your reverse proxy's limit to at least 20 MiB; nginx defaults to 1 MiB.
+- Cross-site form posts get `403`. If the shop answers on several hostnames, set `baseUrl` to the one shoppers use.
+- Signed-in admin pages have their own rate limit of 300 requests a minute per IP and path. Sign-in keeps the stricter `auth` limit.
+- Admin → Themes lists installed themes that discovery skipped, and why.
+
+## Theme authors
+
+Themes must be contract 2 (`remix/component`). A React theme is skipped at startup.
+
+- Set `"bermooda": { "contract": 2, "engine": ">=0.14.0" }` and `"type": "module"` in `package.json`, and add a `tsconfig.json` with `"jsxImportSource": "remix/component"`.
+- Components render on the server and import what they need from `#/core/storefront/sdk`. Interactive parts are islands in `components/public/`.
+- Props are unchanged, plus `actionData` after a form post and `customer` on account pages. Layout data comes from `getStorefront(handle)`.
+- Locale and currency switchers post a plain `<form method="post">` to `/api/set-locale` and `/api/set-currency`. A React Router fetcher does nothing.
+
+[Writing components](/docs/themes/writing-components/) has the model and a step-by-step porting checklist.
+
+## Plugin authors
+
+- Plugins with blocks or admin or storefront pages declare `"contract": 2`. Blocks and pages are `remix/component` components; their islands hydrate in the storefront and the admin.
+- A route descriptor in `routes/index.server.js` carries its `Component`. `routes.client.js` is still read and merged by path.
+- Admin and storefront pages receive `{ loaderData, actionData, params }`.
+- `ctx.db` is a Drizzle database, not a Prisma client. It stays a deprecated escape hatch.
+- Every plugin `package.json` needs `"type": "module"`.
+- The shop's `npm run test` no longer runs tests inside installed plugins and themes. Test an extension in its own repository.
+
+See [Blocks and routes](/docs/plugins/blocks/#porting-a-react-plugin) for the porting checklist.
+
+## API clients
+
+- Duplicate values answer `{ "error": "A record with that value already exists.", "code": "DB_UNIQUE_VIOLATION" }` instead of Prisma's `P2002`, and missing records use `DB_RECORD_NOT_FOUND` instead of `P2025`. HTTP statuses are unchanged.
+- A method a URL does not handle gets `405` as plain text with an `Allow` header.
+- `POST /api/admin/v1/products` requires `title` and `locale` (`400 PRODUCT_INVALID` otherwise).
+- `PATCH` and `DELETE /api/v1/cart/:token/lines/:lineId` answer `404 LINE_NOT_FOUND` for a line that is not in the cart.
+- `/health` no longer puts the database error in its `500` body.
+
+[REST API](/docs/api/) lists the error shapes.
+
+## Custom code
+
+If you changed code under `app/` outside themes and plugins, read the full notes. The main moves:
+
+- `app/components/`, `app/hooks/`, `app/root.jsx`, `app/entry.server.jsx` and the React Router route modules are gone. Handlers are in `app/routes/**.js`, the route map is `app/routes.js`, and UI lives in `app/ui/`.
+- Imports name their file, extension included (`#/core/cart/index.server.js`). `#/*` maps to `./app/*` through `package.json` `imports`.
+- `#/libs/prisma.server.js` is gone. Import `db` from `#/libs/db/index.server.js` and tables from `#/libs/db/schema/index.server.js`. Schema changes go through `npm run db:generate`.
+- Auth middleware is Remix middleware, `(context, next)`. Read the admin with `context.get(adminAuthContext)`.
+- Tests use `node:test` and `remix/assert` against a real database. See [Testing](/docs/guides/testing/).
