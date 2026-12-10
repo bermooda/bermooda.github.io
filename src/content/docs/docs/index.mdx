@@ -1,6 +1,6 @@
 ---
 title: Introduction
-description: Own your ecommerce stack. Open-source storefront, admin, and REST API in one React Router app.
+description: Own your ecommerce stack. Open-source storefront, admin, and REST API in one Remix v3 app.
 ---
 
 import { Aside } from '@astrojs/starlight/components';
@@ -15,7 +15,13 @@ Clone it, scaffold a shop in minutes, and run catalog, cart, checkout, orders, a
 
 ## One service, three surfaces
 
-Storefront, admin, and public/admin REST APIs all run in a single [React Router](https://reactrouter.com/) app. One process, one database, one place to ship changes.
+Storefront, admin, and public/admin REST APIs all run in a single [Remix v3](https://github.com/remix-run/remix) app. One process, one database, one place to ship changes.
+
+Every page renders on the server with `remix/component`. Interactive parts, such as the cart drawer or a sortable list in the admin, are small islands that hydrate in the browser. There is no client-side router and no bundler: Node runs the code from source, and the server compiles browser modules when they are first requested.
+
+<Aside type="note" title="New in 0.14">
+bermooda 0.14 replaced React Router, React and Vite with Remix v3, Prisma with Drizzle ORM, and Vitest with Node's test runner. Themes and plugins with UI need a port. See [Upgrading to 0.14](/docs/upgrading/).
+</Aside>
 
 ## Why engineers try it
 
@@ -29,16 +35,16 @@ Storefront, admin, and public/admin REST APIs all run in a single [React Router]
 
 | Layer | Choice |
 | --- | --- |
-| Runtime | Node.js ≥ 24 |
-| App framework | React Router (SSR, loaders, actions) |
-| UI | React, Tailwind CSS |
-| Build | Vite |
-| Data | Prisma · SQLite (local) · PostgreSQL (production-ready) |
+| Runtime | Node.js ≥ 24.3 |
+| App framework | [Remix v3](https://github.com/remix-run/remix) (`remix/router`, server-rendered pages) |
+| UI | `remix/component` (islands for interactivity), Tailwind CSS |
+| Build | None for code (Node runs it from source); Tailwind CLI for the stylesheet |
+| Data | [Drizzle ORM](https://orm.drizzle.team) · SQLite (local) · PostgreSQL (production-ready) |
 | Auth | [better-auth](https://www.better-auth.com/) (separate admin/staff and customer sessions) |
 | Payments | Stripe |
-| Email | Resend (+ React Email templates) |
+| Email | Nodemailer (SMTP) by default, provider plugins (Resend, …); `remix/component` templates |
 | Deploy | Plain Node / Docker |
-| Quality | Vitest, oxlint, oxfmt |
+| Quality | Node test runner (`node --test`), oxlint, oxfmt |
 
 ## Next steps
 
@@ -46,3 +52,4 @@ Storefront, admin, and public/admin REST APIs all run in a single [React Router]
 - [Themes](/docs/themes/) — how storefront UI is packaged and rendered
 - [Plugins](/docs/plugins/) — hooks, blocks, and extension points
 - [REST API](/docs/api/) — public and admin HTTP contracts
+- [Upgrading to 0.14](/docs/upgrading/) — what changed with Remix v3 and Drizzle

@@ -67,6 +67,7 @@ export default defineConfig({
 						{ label: 'Configuration', slug: 'docs/configuration' },
 						{ label: 'Local development', slug: 'docs/development' },
 						{ label: 'Deploy', slug: 'docs/deploy' },
+						{ label: 'Upgrading to 0.14', slug: 'docs/upgrading' },
 					],
 				},
 				{
@@ -92,6 +93,7 @@ export default defineConfig({
 						{ label: 'Overview', slug: 'docs/themes' },
 						{ label: 'Package contract', slug: 'docs/themes/package' },
 						{ label: 'Components', slug: 'docs/themes/components' },
+						{ label: 'Writing components', slug: 'docs/themes/writing-components' },
 						{ label: 'Slots', slug: 'docs/themes/slots' },
 						{ label: 'Create a theme', slug: 'docs/themes/create' },
 						{ label: 'Theme API', slug: 'docs/themes/api' },

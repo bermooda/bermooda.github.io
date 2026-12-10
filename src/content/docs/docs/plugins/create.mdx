@@ -22,16 +22,17 @@ app/plugins/my-plugin/
   "name": "@acme/my-plugin",
   "version": "0.1.0",
   "description": "Example plugin",
+  "type": "module",
   "private": true,
   "bermooda": {
     "title": "My Plugin",
     "slug": "my-plugin",
-    "engine": ">=0.1.0"
+    "engine": ">=0.14.0"
   }
 }
 ```
 
-The folder name must equal `bermooda.slug` (`my-plugin`). The registered id is `@acme/my-plugin`.
+The folder name must equal `bermooda.slug` (`my-plugin`). The registered id is `@acme/my-plugin`. This plugin has no UI, so it needs no `bermooda.contract`; add `"contract": 2` once it ships blocks or pages.
 
 `index.server.js` runtime:
 
@@ -56,18 +57,19 @@ Discovery merges `package.json` identity with the `definePlugin()` runtime expor
 ```txt
 app/plugins/
   <slug>/
-    package.json             Identity — name/id, version, description, bermooda.title, bermooda.slug, settings.
+    package.json             Identity — name/id, version, description, bermooda.title, bermooda.slug, bermooda.contract, settings.
+    tsconfig.json            "jsxImportSource": "remix/component" (plugins with UI).
     index.server.js          Runtime entry. Calls definePlugin() and exports pluginManifest (including blocks).
     admin/
       routes/
-        index.server.js      Server route descriptors with optional loaders/actions.
+        index.server.js      Route descriptors: Component, optional loader/action.
         index.test.server.js Colocated server route tests (optional).
-      routes.client.js       Client route descriptors with Components.
+      public/                Islands of the admin pages (optional).
     storefront/
       routes/
-        index.server.js      Server route descriptors with optional loaders/actions.
+        index.server.js      Route descriptors: Component, optional loader/action.
         index.test.server.js Colocated server route tests (optional).
-      routes.client.js       Client route descriptors with Components.
+      public/                Islands (optional): the only plugin modules the browser loads.
     blocks/
       <area>/
         <leaf>.jsx           Convention only — import into index.server.js and list in manifest.blocks.
@@ -100,7 +102,9 @@ After plugin enable/disable or a theme switch, restart **all** app processes so 
 
 Plugins may declare their own packages in `package.json` `dependencies` / `optionalDependencies`. The bermooda CLI installs those into `app/plugins/<slug>/node_modules` on `plugin add`. Contributors install plugins with the CLI (`bermooda plugin add`); use `npm run extensions:install-deps` to refresh nested deps for extensions already on disk.
 
-- Prefer `peerDependencies` for shared shop libraries (`react`, `react-dom`, `react-router`, and similar) so they resolve from the shop root.
-- `npm run build` runs `prebuild` → `extensions:install-deps` so nested `node_modules` exist before Vite resolves imports.
-- Vite sets `ssr.noExternal` to the union of extension runtime dependency names so those packages are bundled into `build/server` (production images do not need nested extension `node_modules` at runtime).
+- Prefer `peerDependencies` for shared shop libraries (`remix`, and similar) so they resolve from the shop root.
+- `npm run build` runs `prebuild`, which runs `extensions:install-deps`, so nested `node_modules` exist on every build.
+- `extensions:install-deps` runs `npm ci` for extensions that ship a `package-lock.json` and `npm install` otherwise. Ship a lockfile with published plugins.
+- Dependency lifecycle scripts do not run (`--ignore-scripts`). Only the shop operator can opt in, with `BERMOODA_EXTENSION_INSTALL_SCRIPTS` (`1`, `true`, `all`, or a comma list such as `plugins/resend`).
+- Plugins run from source and resolve their own packages from `app/plugins/<slug>/node_modules` at runtime, so those nested installs must exist wherever the shop runs. The Docker image keeps them.
 - Native addons that cannot be bundled should be shop-root dependencies (or peers installed at the shop root), not extension-only nested installs.

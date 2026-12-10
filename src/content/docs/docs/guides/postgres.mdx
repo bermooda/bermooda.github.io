@@ -5,44 +5,47 @@ description: Run bermooda on PostgreSQL in production and CI. SQLite remains the
 
 import { Aside } from '@astrojs/starlight/components';
 
-bermooda defaults to **SQLite** for local development (`DATABASE_URL=file:./prisma/dev.db`). Production and CI can run on **PostgreSQL** with the same Prisma schema and application code.
+bermooda defaults to **SQLite** for local development (`DATABASE_URL=file:./db/dev.db`). Production and CI can run on **PostgreSQL** with the same schema and application code. The data layer is [Drizzle ORM](https://orm.drizzle.team) 1.0.
 
 ## Environment variables
 
 | Variable | Default | Description |
 | --- | --- | --- |
-| `DATABASE_URL` | `file:./prisma/dev.db` | SQLite file path or Postgres connection string |
+| `DATABASE_URL` | `file:./db/dev.db` | SQLite file path or Postgres connection string |
 | `DATABASE_PROVIDER` | inferred from URL | Optional override: `sqlite` or `postgresql` |
 
 ```bash
 # Local SQLite (default)
-DATABASE_URL="file:./prisma/dev.db"
+DATABASE_URL="file:./db/dev.db"
 
 # Postgres
 DATABASE_URL="postgresql://user:pass@localhost:5432/bermooda"
-DATABASE_PROVIDER="postgresql"
 ```
 
-The Prisma client selects `@prisma/adapter-better-sqlite3` or `@prisma/adapter-pg` from the provider. Better Auth uses the same provider. Case-insensitive filters apply `mode: 'insensitive'` only on Postgres.
+bermooda connects with libsql for a SQLite file and node-postgres (`pg`) for Postgres. The schema uses the column types of the active dialect, and better-auth uses the matching Drizzle adapter. Case-insensitive searches use `ILIKE` on Postgres and `LIKE` on SQLite, so they behave the same on both.
 
-## CI / fresh Postgres database
+## Setting up a Postgres database
 
-1. Sync the schema provider:
+Create the database, then apply the migrations:
 
-   ```bash
-   DATABASE_PROVIDER=postgresql node scripts/sync-prisma-provider.js
-   ```
+```bash
+DATABASE_URL="postgresql://user:pass@host:5432/bermooda" npm run db:migrate
+```
 
-2. Push schema (recommended for ephemeral CI databases):
+Run the same command on every deploy. It applies only what is new. Each dialect has its own migration history, in `db/migrations/sqlite/` and `db/migrations/postgres/`.
 
-   ```bash
-   npx prisma db push
-   npx prisma generate
-   ```
+### Coming from Prisma (0.13 and older)
 
-3. Run the app or tests against the Postgres URL.
+The first `npm run db:migrate` on 0.14 takes over a database that Prisma created and keeps your data:
 
-For long-lived Postgres deployments, prefer `prisma migrate deploy` once migrations have been generated against the Postgres provider.
+- With Prisma migration history, the last applied Prisma migration must be `20261209101052_credential_account_id_is_user_id`, the last one in 0.13. If it is not, the command stops and asks you to run `npx prisma migrate deploy` with 0.13 first.
+- A Postgres database set up with `prisma db push` has no history. bermooda takes it as the 0.13 schema, and from then on it has a migration history like any other.
+
+You no longer need `prisma db push`, `scripts/sync-prisma-provider.js` or hand-run SQL on Postgres.
+
+## Tests on Postgres
+
+The tests run on Postgres when `DATABASE_URL` is a `postgresql://` URL. They create a template database next to it and one copy per test file, and drop them afterwards. See [Testing](/docs/guides/testing/).
 
 ## Local Postgres (optional)
 

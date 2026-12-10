@@ -5,6 +5,7 @@ const ok = '<span class="text-emerald-300">✔</span>';
 const inf = '<span class="text-sky-300">ℹ</span>';
 const $ = '<span class="text-accent">$</span>';
 const dim = (s: string) => `<span class="text-white/40">${s}</span>`;
+const wrn = '<span class="text-amber-200">⚠</span>';
 
 const demos = [
 	{
@@ -14,7 +15,7 @@ const demos = [
 			`${$} bermooda install --local --dir ./my-shop -y`,
 			dim('┌  bermooda install'),
 			`${inf} Downloading bermooda@latest from npm…`,
-			`${ok} App source ready (npm, ref bermooda@0.13.0)`,
+			`${ok} App source ready (npm, ref bermooda@0.14.1)`,
 			`${ok} Dependencies installed`,
 			`${ok} Wrote .env`,
 			`${ok} Wrote bermooda.config.js`,
@@ -43,7 +44,7 @@ const demos = [
 			`${$} bermooda theme add @bermooda/theme-paper --activate`,
 			`${ok} Installed theme "paper" → app/themes/paper`,
 			`${$} bermooda theme list`,
-			'default @ 1.0.0',
+			'default @ 0.3.0',
 			'paper @ 1.0.0',
 			dim('# active theme switched, no core files touched'),
 		],
@@ -65,13 +66,15 @@ const demos = [
 		label: 'update',
 		lines: [
 			`${$} bermooda update`,
-			`${inf} Updating shop at ~/my-shop → v0.14.0`,
+			`${inf} Updating shop at ~/my-shop → v0.14.1`,
 			`${inf} Previous sourceRef: bermooda@0.13.0`,
 			`${inf} Non-git shop: downloading app release and merging core paths…`,
-			`${ok} Tarball merge complete (412 paths, source v0.14.0)`,
+			`${inf} Merged 18 core path(s); removed 7; preserved plugins=[none] themes=[default]`,
 			`${inf} Installing dependencies…`,
 			`${ok} Database ready`,
-			`${ok} Shop updated to v0.14.0`,
+			`${ok} Shop updated to v0.14.1`,
+			`${wrn} Theme "default" is built for extension contract 1 (React).`,
+			`${dim('  bermooda 0.14.1 skips it at startup.')}`,
 		],
 	},
 	{

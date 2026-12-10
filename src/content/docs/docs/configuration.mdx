@@ -11,13 +11,20 @@ Copy `.env.example` to `.env`, or run `npm run setup`, which creates `.env` when
 
 | Variable | Purpose |
 | --- | --- |
-| `DATABASE_URL` | SQLite (`file:./prisma/dev.db`) or PostgreSQL connection string |
+| `DATABASE_URL` | SQLite (`file:./db/dev.db`) or PostgreSQL connection string |
+| `QUEUE_DATABASE_PATH` | SQLite file of the background job queue (`./db/queue.db`) |
 | `BETTER_AUTH_SECRET` | Auth secret; also encrypts plugin password settings at rest |
 | `STRIPE_PUBLIC_KEY` / `STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET` | Payments |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | Optional Google OAuth |
 | `STORAGE_ENDPOINT` / `STORAGE_REGION` / `STORAGE_BUCKET` / `STORAGE_ACCESS_KEY` / `STORAGE_SECRET_KEY` / `STORAGE_PUBLIC_URL` | S3-compatible object storage |
 
 `DATABASE_PROVIDER` is optional. When omitted, bermooda infers `sqlite` or `postgresql` from `DATABASE_URL`.
+
+Node loads `.env` itself (`node --env-file-if-exists=.env`). Variables already set in the environment win over the file. `PORT` and `HOST` choose where the server listens (port `3000` on all interfaces by default).
+
+`bermooda.config.js` holds settings that are not secrets, such as `baseUrl` and SMTP. The server reads it at startup, so a change needs a restart, not a rebuild.
+
+Shops from before 0.14 kept SQLite in `prisma/dev.db`. A `DATABASE_URL` that still names that file keeps working; move the file to `db/` when convenient.
 
 <Aside type="note">
 Default email transport is SMTP via `bermooda.config.js`. Optional ESP plugins (Resend, SendGrid, AWS SES) are activated under **Admin → Plugins**. Install them with `bermooda plugin add` when you need them.

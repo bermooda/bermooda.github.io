@@ -14,11 +14,13 @@ Every theme ships a `package.json` for identity and display metadata. Runtime be
   "name": "@bermooda/theme-default",
   "version": "1.0.0",
   "description": "The default bermooda storefront theme.",
+  "type": "module",
   "private": true,
   "bermooda": {
     "title": "Default",
     "slug": "default",
-    "engine": ">=1.0.0",
+    "engine": ">=0.14.0",
+    "contract": 2,
     "settings": [
       { "key": "accentColor", "label": "Accent Color", "type": "text" }
     ]
@@ -35,17 +37,23 @@ Every theme ships a `package.json` for identity and display metadata. Runtime be
 | `description` | `description` | no | Short description shown in admin. |
 | `title` | `bermooda.title` | yes | Human-readable display title shown in admin. |
 | `slug` | `bermooda.slug` | yes | Lowercase hyphenated folder and i18n key. |
-| `engine` | `bermooda.engine` | yes | Semver range of compatible bermooda app versions (for example `>=1.0.0`). |
+| `engine` | `bermooda.engine` | yes | Semver range of compatible bermooda app versions (for example `>=0.14.0`). |
+| `contract` | `bermooda.contract` | yes | Component contract: `2` (`remix/component`). `1` (React) is skipped. |
 | `settings` | `bermooda.settings` | no | Package-driven admin settings schema. |
-| `components` | `index.js` runtime | yes | Map of component names to React components. |
+| `browserPackages` | `bermooda.browserPackages` | no | npm packages the theme's islands import in the browser (for example `@stripe/stripe-js`). |
+| `components` | `index.js` runtime | yes | Map of component names to `remix/component` components. |
 
 Rules:
 
 - `id` is the full `package.json` `name`, such as `@bermooda/theme-default`.
+- List `remix` in `peerDependencies`, so the theme uses the shop's copy.
+- `"type": "module"` is required. The server runs theme source with Node, which treats `.js` files in any other package as CommonJS. A theme without it stops the server at startup with an error that names its `package.json`.
 - `bermooda.slug` must match `^[a-z0-9]+(?:-[a-z0-9]+)*$`.
 - Bundled folders use `app/themes/<slug>/`. The folder name must equal `bermooda.slug`.
 - `activeTheme` stores the full package id, not the slug.
-- `bermooda.engine` is checked against the shop root `package.json` `version`. The CLI rejects install and update when incompatible; at runtime, discovery logs and soft-skips incompatible themes instead of failing startup.
+- `bermooda.engine` is checked against the shop root `package.json` `version`. The CLI rejects install and update when incompatible; at runtime, discovery logs and soft-skips incompatible themes instead of failing startup. Admin → Themes lists the themes it skipped, and why.
+- `bermooda.contract` says how the components are written: `1` for React (what a theme without the field is), `2` for `remix/component`. Any other value makes the package malformed. The storefront renders contract 2 themes only. While bermooda is below 1.0, a semver `engine` range cannot tell the two apart, which is why the field exists.
+- `bermooda.browserPackages` lists the npm packages, installed in the theme's `node_modules`, that its islands import in the browser. The asset server serves only the shop's own browser packages and these, so an island that imports anything else fails to load.
 - Filesystem and i18n resolution use the slug, such as `app/themes/default/i18n/en.json`.
 
 ## Runtime entry
@@ -83,7 +91,7 @@ See [Components](/docs/themes/components/) for the full required and optional ma
 Inside a theme package (`app/themes/<slug>/`):
 
 - Import **sibling theme modules** with **relative** paths (for example `./components/home-page` or `../storefront-chrome`).
-- Import **core app modules** with the `#/…` alias (for example `#/core/themes/define`, `#/core`, `#/components/slot-blocks`).
+- Import **core app modules** with the `#/…` alias. Components import the storefront SDK, `#/core/storefront/sdk`, and `index.js` imports `#/core/themes/define`. Shared UI from `#/ui/…`, such as the icons in `#/ui/public/icons/…`, is fine too. Never import `*.server` modules.
 - Outside themes, the core app and routes continue to load themes via `#/themes/<slug>/…`.
 
 Oxlint enforces the sibling-import rule with `no-restricted-imports` on `app/themes/**`.
@@ -97,9 +105,11 @@ Theme files must not import each other via `#/themes/…`. Use relative paths be
 ```txt
 app/themes/
   <slug>/
-    package.json        Identity — name/id, version, description, bermooda.title, bermooda.slug, settings.
+    package.json        Identity — name/id, version, description, bermooda.title, bermooda.slug, bermooda.contract, settings.
+    tsconfig.json       "jsxImportSource": "remix/component" for the theme's JSX.
     index.js            Runtime entry. Calls defineTheme({ components }).
     components/
+      public/           Islands: the only theme modules the browser loads.
       layout.jsx
       home-page.jsx
       product-page.jsx
@@ -123,6 +133,6 @@ The optional `bermooda.settings` array lets a theme declare admin-configurable o
 | `options` | `string[]` or `{ value, label }[]` | Choices for `select` type. |
 | `default` | `any` | Fallback value when nothing is saved. |
 
-Admin loads and saves values with `loadThemeSettings` / `saveThemeSettings` (and the Admin API equivalent). Storefront loaders receive the same values as `themeSettings` from `loadStorefrontPageContext(request)`. Pass `themeSettings` as props into theme page components when they need settings.
+Admin loads and saves values with `loadThemeSettings` / `saveThemeSettings` (and the Admin API equivalent). Storefront page functions receive the same values as `themeSettings` from `loadStorefrontPageContext(request)` and pass them to theme page components as props.
 
-See [Slots](/docs/themes/slots/#page-context) for how loaders resolve `themeId` and `themeSettings` together.
+See [Slots](/docs/themes/slots/#page-context) for how page functions resolve `themeId` and `themeSettings` together.

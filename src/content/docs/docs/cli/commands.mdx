@@ -62,11 +62,22 @@ bermooda install --local --source /path/to/bermooda --dir ./my-shop -y \
 
 ## update
 
-Update the shop to the latest app version. Downloads the latest release and installs dependencies.
+Update the shop to the latest app version.
 
 ```bash
-bermooda update
+bermooda update [--ref <tag|branch>] [--dry-run]
 ```
+
+A shop that is a git checkout gets a fast-forward. Any other shop gets the latest release downloaded, with its core paths merged in. Your `.env`, `bermooda.config.js`, database files, and the themes and plugins you installed yourself stay as they are. The merge also deletes core files that a release dropped: for a shop moving to 0.14, that is the React Router, React and Vite files (`app/root.jsx`, `app/entry.server.jsx`, `app/components`, `app/hooks`, `react-router.config.js`, `vite.config.js`, `jsconfig.json`). Then it runs `npm install` and `npm run setup`, which applies migrations.
+
+`--dry-run` prints the plan as JSON and changes nothing.
+
+When the update finishes, the CLI checks what the new version needs:
+
+- A shop that moved onto the Remix v3 server gets a warning if Node is older than 24.3, and a list of installed themes and plugins without `"type": "module"` in their `package.json`.
+- On 0.14 and later, it lists every installed theme, and every plugin with UI, that is still written for React (extension contract 1). The shop skips those at startup. Update each one, for example `bermooda theme update @bermooda/theme-default`.
+
+See [Upgrading to 0.14](/docs/upgrading/) for everything else the 0.14 update changes.
 
 ## plugin
 
@@ -115,6 +126,10 @@ bermooda theme add @bermooda/theme-paper
 Plugins and themes must declare a semver range in `package.json` under `bermooda.engine`. On add or update, the CLI compares that range to the shop `version` and rejects incompatible packages.
 </Aside>
 
+<Aside type="caution" title="Extension contract">
+`bermooda.contract` says which component model a theme, or a plugin's UI, is written for: `1` for React (the default when the field is missing) or `2` for `remix/component`. From bermooda 0.14 the shop renders contract 2 only. The CLI still installs a contract 1 theme, or a contract 1 plugin with blocks or routes, but it prints a warning, because the shop will skip the package at startup. Server-only plugins need no field. See [Themes](/docs/themes/) and [Plugins](/docs/plugins/) for porting.
+</Aside>
+
 ## help
 
 ```bash
@@ -139,7 +154,7 @@ bermooda upgrade
 
 ## start
 
-Start the shop in production mode (same as `npm start`). Builds first if `build/` is missing.
+Start the shop in production mode (same as `npm start`). Builds first if `build/` is missing. On 0.14 the build only compiles the stylesheet; Node runs the app from source.
 
 ```bash
 bermooda start
@@ -150,8 +165,10 @@ bermooda start
 Start the shop in development mode. Uses a plain env file (no 1Password wrapper).
 
 ```bash
-bermooda dev
+bermooda dev [--port <port>]
 ```
+
+A shop with a `server.js` (bermooda 0.14 and later) runs `npm run dev:server`. An older shop runs `npx react-router dev`. The port defaults to `PORT` from the environment, or `3000`.
 
 ## mcp init
 

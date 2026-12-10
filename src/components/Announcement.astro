@@ -1,5 +1,5 @@
 ---
-import { GITHUB_URL } from '../consts';
+import { UPGRADE_URL } from '../consts';
 ---
 
 <div class="border-b border-[#eee] bg-linear-to-br from-accent-faded/80 to-canvas">
@@ -7,16 +7,14 @@ import { GITHUB_URL } from '../consts';
 		class="mx-auto flex max-w-page flex-row flex-nowrap items-center justify-center gap-2 px-4 py-2.5 text-center text-sm text-ink sm:gap-3 sm:px-6"
 	>
 		<p class="whitespace-nowrap">
-			<span class="font-bold">In beta.</span>
-			<span class="text-mute"> Behavior subject to change.</span>
+			<span class="font-bold">0.14 runs on Remix v3.</span>
+			<span class="text-mute"> Still in beta.</span>
 		</p>
 		<a
-			href={GITHUB_URL}
+			href={UPGRADE_URL}
 			class="inline-flex h-7 shrink-0 items-center rounded-lg border border-hairline bg-canvas px-2.5 text-[12px] font-medium tracking-tight text-ink transition duration-100 hover:bg-soft"
-			target="_blank"
-			rel="noopener noreferrer"
 		>
-			Readme
+			Upgrade notes
 		</a>
 	</div>
 </div>

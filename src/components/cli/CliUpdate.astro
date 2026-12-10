@@ -4,14 +4,18 @@ import CodeWindow from '../CodeWindow.astro';
 const dryRunHtml = `<span class="text-accent">$</span> bermooda update --dry-run
 {
   <span class="text-sky-300">"shopRoot"</span>: <span class="text-emerald-300">"/srv/shop"</span>,
-  <span class="text-sky-300">"targetRef"</span>: <span class="text-emerald-300">"v0.14.0"</span>,
+  <span class="text-sky-300">"targetRef"</span>: <span class="text-emerald-300">"v0.14.1"</span>,
   <span class="text-sky-300">"strategy"</span>: <span class="text-emerald-300">"tarball-merge"</span>,
   <span class="text-sky-300">"previousRef"</span>: <span class="text-emerald-300">"bermooda@0.13.0"</span>
 }
 <span class="text-accent">$</span> bermooda update
-<span class="text-emerald-300">✔</span> Tarball merge complete (412 paths, source v0.14.0)
+<span class="text-sky-300">ℹ</span> Merged 18 core path(s); removed 7; preserved plugins=[none] themes=[default]
 <span class="text-emerald-300">✔</span> Database ready
-<span class="text-emerald-300">✔</span> Shop updated to v0.14.0`;
+<span class="text-emerald-300">✔</span> Shop updated to v0.14.1
+<span class="text-amber-200">⚠</span> Theme "default" is built for extension contract 1 (React).
+  bermooda 0.14.1 renders only contract 2 (remix/component)
+  and skips it at startup.
+<span class="text-accent">$</span> bermooda theme update @bermooda/theme-default`;
 
 const strategies = [
 	{
@@ -22,7 +26,7 @@ const strategies = [
 	{
 		name: 'tarball-merge',
 		when: 'Plain directory',
-		body: 'Downloads the release and merges core paths. Your themes, plugins, .env, and config stay put.',
+		body: 'Downloads the release and merges core paths, and deletes the core files the release dropped (the React Router, React and Vite files of pre-0.14 shops). Your themes, plugins, .env, and config stay put.',
 	},
 ];
 ---
@@ -38,7 +42,9 @@ const strategies = [
 				<p class="mt-4 text-body text-mute">
 					<code class="font-mono text-[0.95em] text-ink">bermooda update</code> pulls the latest release, reinstalls
 					dependencies, and runs migrations. Add <code class="font-mono text-[0.95em] text-ink">--dry-run</code> to
-					see the plan first, or <code class="font-mono text-[0.95em] text-ink">--ref</code> to pin a version.
+					see the plan first, or <code class="font-mono text-[0.95em] text-ink">--ref</code> to pin a version. When it
+					finishes, it lists the installed themes and plugins the new version will skip, so you know what to update
+					next.
 				</p>
 
 				<ul class="mt-8 space-y-4">

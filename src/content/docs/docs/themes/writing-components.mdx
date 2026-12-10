@@ -1,0 +1,113 @@
+---
+title: Writing components
+description: Theme components in remix/component, the storefront SDK, islands, and a checklist for porting a React theme.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+Since bermooda 0.14, a theme is written in `remix/component`, Remix v3's component model. A theme declares it with `"contract": 2` in `package.json`. `remix/component` is not React: a component is a function of a `handle` that returns a render function, and it renders on the server. Only islands run in the browser.
+
+```jsx
+import { getFormatPrice, getStorefront, getT } from '#/core/storefront/sdk';
+
+import StorefrontShell from './storefront-chrome';
+
+/** @param {import('remix/component').Handle<{ product: object }>} handle */
+export default function ProductPage(handle) {
+  return () => {
+    const { product } = handle.props;
+    const t = getT(handle);
+    const formatPrice = getFormatPrice(handle);
+    const { currency } = getStorefront(handle);
+    return (
+      <StorefrontShell>
+        <h1>{product.title}</h1>
+        <p>{formatPrice(product.priceCents, currency)}</p>
+        <a href="/cart">{t('cart.title')}</a>
+      </StorefrontShell>
+    );
+  };
+}
+```
+
+## Props
+
+A page component gets what its page function returns (see [Page context](/docs/themes/slots/#page-context)), minus `themeId`. After a form post it also gets `actionData`, the action's result: errors to show, or the values to put back in the form. Pages in the account area and `AccountLayout` get `customer`, the signed-in customer.
+
+## The storefront SDK
+
+`#/core/storefront/sdk` is the theme's one import from the shop.
+
+| Export | Purpose |
+| --- | --- |
+| `getStorefront(handle)` | Request data: `locale`, `currency`, `channel`, `availableLocales`, `availableCurrencies`, `menus`, `slotBlocks`, `customer`, `pathname`, `search` |
+| `getT(handle)`, `getLocale(handle)`, `getFormatPrice(handle)`, `getColorMode(handle)` | Translations, locale, price formatting, color mode |
+| `SlotBlocks` | Renders plugin slot blocks (see [Slots](/docs/themes/slots/)) |
+| `routes` | The route map, for links: `routes.storefront.products.$slug.show.href({ slug })` |
+| `customerAccountHome` | Where sign-in sends a customer by default |
+| `cx`, `formatPrice`, `cartLineTotal`, `summarizeCartLines`, catalog display helpers, `resolveCatalogMediaUrl`, `parseShippingAddressSnapshot`, `LOCALE_LABELS`, `STOREFRONT_CATALOG_PAGE_SIZE` | Pure helpers |
+
+## Links and forms
+
+Use plain `<a href>` and `<form method="post">`. A form posts to its own page by default. The page's action handles it, and the page re-renders or redirects. Cart, wishlist, locale and currency forms post to their API routes, which redirect back to the form's `returnTo` field. Everything that changes data works without JavaScript.
+
+To submit a form when a select changes, call `event.currentTarget.form.requestSubmit()` from an island.
+
+The auth pages post to their own URL: `email`, `password` and `returnTo` (sign-in), `name`, `email` and `password` (sign-up), `email` (forgot password), and `token`, `password` and `confirmPassword` (reset). Themes have no browser auth client.
+
+## Islands
+
+Put a component the browser must run, such as a quantity stepper, the Stripe payment form or a gallery, in `components/public/` and wrap it with `clientEntry`:
+
+```jsx
+// components/public/quantity-stepper.jsx
+import { clientEntry, on } from 'remix/component';
+
+export const QuantityStepper = clientEntry(
+  import.meta.url,
+  function QuantityStepper(handle) {
+    let quantity = 1;
+    return () => (
+      <button
+        type="button"
+        mix={on('click', () => {
+          quantity += 1;
+          handle.update();
+        })}
+      >
+        {quantity}
+      </button>
+    );
+  }
+);
+```
+
+The server renders an island like any other component, and the browser hydrates it from `/_assets/…`. Its props travel as JSON, so pass plain data (strings, numbers, arrays, plain objects), not functions, `Date`s or database rows, and translate labels on the server. Islands import only `remix/*`, other `public/` modules, and the packages listed in `bermooda.browserPackages`.
+
+## Config
+
+Add a `tsconfig.json` with `"jsxImportSource": "remix/component"` and `"allowJs": true` (the shop reads it to compile the theme's JSX), set `"bermooda": { "contract": 2 }`, and list `remix` in `peerDependencies`.
+
+```json
+{
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "jsxImportSource": "remix/component",
+    "allowJs": true
+  }
+}
+```
+
+## Porting a React theme
+
+1. In `package.json`, set `bermooda.contract` to `2`, raise `bermooda.engine` to `>=0.14.0`, replace the `react` and `react-router` peer dependencies with `remix`, and drop React-only dependencies (for example `@stripe/react-stripe-js`, or `clsx`: use `cx` from the SDK). Add `"type": "module"` if it is missing, and the `tsconfig.json` above. Delete `routes.js` if the theme has one.
+2. Rewrite each component as `(handle) => () => jsx`, and read props from `handle.props` in the render function. Replace hooks: `useT()` becomes `getT(handle)`, `useFormatPrice()` becomes `getFormatPrice(handle)`, `useLocale()` becomes `getLocale(handle)`, and `useRouteLoaderData('storefront')` and `useLocation()` become `getStorefront(handle)`. `useState` becomes a variable in the setup function plus `handle.update()`, and only in an island.
+3. Replace React Router: `<Link to>` with `<a href>`, `<Form>` with `<form>`, `useFetcher` submissions with plain forms (or an island), `useActionData()` with the `actionData` prop, and `useNavigation()` pending states with an island if you need them.
+4. Replace `className={clsx(…)}` with `cx(…)`, `dangerouslySetInnerHTML` with `innerHTML={unsafeHTML(html)}` from `remix/component`, and `onClick` or `onChange` with `mix={on('click', …)}` (islands only).
+5. Move everything that runs in the browser into `components/public/` islands, and list the npm packages they import in `bermooda.browserPackages`.
+6. Render slot blocks with `SlotBlocks` from `#/core/storefront/sdk` instead of `#/components/slot-blocks`.
+7. Check every page on a dev shop (`npm run dev:server`), with JavaScript on and off.
+
+<Aside type="tip" title="Reference port">
+`@bermooda/theme-default` 0.3 is the reference contract 2 theme. Install it on a 0.14 shop with `bermooda theme update @bermooda/theme-default`.
+</Aside>

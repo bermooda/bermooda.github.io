@@ -5,43 +5,54 @@ description: Build and run bermooda in production with Node or Docker, then move
 
 import { Aside } from '@astrojs/starlight/components';
 
-bermooda is a **single-shop** deployment: one database, one merchant back office, one catalog. It is not a multi-tenant SaaS. Sales channels are storefront surfaces for the same shop — not separate tenants.
+bermooda is a **single-shop** deployment: one database, one merchant back office, one catalog. It is not a multi-tenant SaaS. Sales channels are storefront surfaces for the same shop, not separate tenants.
 
 ## Build and start
 
 ```bash
 npm run build
+npm run db:migrate
 npm start   # or: bermooda start
 ```
 
-`bermooda start` runs the production server and builds first if `build/` is missing.
+`npm run build` installs the dependencies of installed themes and plugins and compiles the stylesheet to `build/styles/app.css`. There is no code bundle. `npm start` runs `server.js` with Node (≥ 24.3) from source: `app/`, `bermooda.config.js`, and the installed themes and plugins with their own `node_modules`. The server serves `public/` and compiles browser modules on request at `/_assets`.
 
-Build output:
+Deploy the whole checkout, not only `build/`. `bermooda start` builds first if `build/` is missing.
 
-```
-build/
-  client/   # Static assets
-  server/   # Server bundle
-```
+Run `npm run db:migrate` on every deploy. It applies only the migrations the database has not seen yet.
+
+On `SIGTERM` or `SIGINT` the server stops taking connections and lets requests in flight finish for up to 10 seconds. A second signal stops it at once.
 
 ## Docker
 
 ```bash
 docker build -t bermooda .
-docker run -p 3000:3000 bermooda
 
-# With env file and SQLite path (example):
-docker run -p 3000:3000 --env-file .env \
-  -e DATABASE_URL=file:/data/sqlite.db bermooda
+# Apply migrations, then start (SQLite on a volume in this example):
+docker run --rm --env-file .env -e DATABASE_URL=file:/data/sqlite.db \
+  -v bermooda-data:/data bermooda npm run db:migrate
+docker run -p 3000:3000 --env-file .env -e DATABASE_URL=file:/data/sqlite.db \
+  -v bermooda-data:/data bermooda
 ```
 
-The image listens on port **3000**. Persist `/data` if you keep SQLite inside the container.
+The image listens on port **3000** and runs `npm start`. It copies `app/`, `db/` (migrations and seed), `public/`, `server.js`, `bermooda.config.js` and `tsconfig.json`. If you maintain your own Dockerfile, copy `tsconfig.json` too: it names the JSX runtime (`remix/component`), and without it `npm start` fails with `Cannot find package 'react'`.
+
+## Behind a reverse proxy
+
+- Set `TRUST_PROXY` to the number of proxies in front of the app (default `1`). Rate limits use the client IP that the outermost trusted proxy appended to `X-Forwarded-For`. Without a proxy, set `TRUST_PROXY=0`, and rate limits key on the socket address.
+- Forward the original `Host` header (for nginx, `proxy_set_header Host $host;`). Sales-channel domains and absolute SEO URLs use it. The URL scheme comes from `baseUrl` in `bermooda.config.js`.
+- Raise the proxy's body size limit to at least 20 MiB for uploads. nginx's `client_max_body_size` defaults to 1 MiB.
+
+## Limits and protections
+
+- **Request bodies are capped.** Form posts, JSON requests and webhooks may carry up to 1 MiB. Product images, the SEO image, the CSV import, plugin admin pages, and the admin API's `POST /api/admin/v1/media` and `POST /api/admin/v1/imports` take up to 20 MiB. A larger request gets `413 Content Too Large`.
+- **Cross-site form posts are rejected.** A POST, PUT, PATCH or DELETE that a browser sends from another site gets `403 Forbidden: cross-origin request` before any route runs. API clients, webhooks and scripts are not affected, and posts from `baseUrl` count as your own. If the shop answers on several hostnames, set `baseUrl` to the one shoppers use.
 
 ## Leaving SQLite
 
 SQLite is fine for local development. For production, use PostgreSQL and S3-compatible object storage:
 
-- [PostgreSQL](/docs/guides/postgres/) — `DATABASE_URL`, `DATABASE_PROVIDER`, and migrations
+- [PostgreSQL](/docs/guides/postgres/) — `DATABASE_URL` and migrations
 - [Storage](/docs/guides/storage/) — media uploads, public URLs, and MinIO for local testing
 
 <Aside type="caution">

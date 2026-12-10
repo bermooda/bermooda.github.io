@@ -5,7 +5,9 @@ description: Storefront and admin slot blocks, plugin admin and storefront route
 
 import { Aside } from '@astrojs/starlight/components';
 
-Plugins extend the UI by contributing React blocks into named slots, and by mounting their own admin and storefront routes. Persistent plugin state goes through namespaced `PluginData`, not custom Prisma models.
+Plugins extend the UI by contributing blocks into named slots, and by mounting their own admin and storefront pages. Persistent plugin state goes through namespaced `PluginData`, not custom tables.
+
+Blocks and route components are `remix/component` components that render on the server, the same model as [theme components](/docs/themes/writing-components/). A plugin with UI declares `"contract": 2` in `package.json`; see [Contract 2](#contract-2-remixcomponent) below. Since 0.14 the shop skips a React (contract 1) plugin that has blocks or routes. Server-only plugins need no field.
 
 ## Storefront slots
 
@@ -24,7 +26,7 @@ Plugins inject UI into named slots in the active [theme](/docs/themes/slots/). E
 | `layout.header` | Global layout — inside the header |
 | `layout.footer` | Global layout — inside the footer |
 
-These names match theme `SLOT_NAMES`. Themes fetch blocks with `getSlotBlocks` / `getSlotBlocksMap` and render them with `SlotBlocks`. See [theme slots](/docs/themes/slots/).
+These names match theme `SLOT_NAMES`. Storefront pages fetch blocks with `getSlotBlocks` / `getSlotBlocksMap`, and the theme renders them with `SlotBlocks` from the storefront SDK. See [theme slots](/docs/themes/slots/).
 
 ### Contributing a storefront block
 
@@ -48,16 +50,20 @@ export const pluginManifest = definePlugin({
 });
 ```
 
-The file must have a default export that is a React component. The component receives slot-specific props (for example `product` on product page slots):
+The file must have a default export that is a `remix/component` component. It receives slot-specific props (for example `product` on product page slots):
 
 ```jsx
-export default function ProductAfterDescriptionBlock({ product }) {
-  if (!product) return null;
-  return <div>{/* rendered below the product description */}</div>;
+/** @param {import('remix/component').Handle<{ product?: object }>} handle */
+export default function ProductAfterDescriptionBlock(handle) {
+  return () => {
+    const { product } = handle.props;
+    if (!product) return null;
+    return <div>{/* rendered below the product description */}</div>;
+  };
 }
 ```
 
-The theme renders slot blocks via `getSlotBlocks(slotName)` from `app/core/themes/index.server.js`. Blocks only render when the plugin is enabled; order follows `pluginOrder ∩ enabledPlugins`.
+Blocks render on the server with the page, and an island inside a block hydrates like any storefront island. Blocks only render when the plugin is enabled; order follows `pluginOrder ∩ enabledPlugins`.
 
 <Aside type="caution" title="Blocks are not globbed">
 Putting a file in `blocks/` is a convention for authors. The engine never scans that folder. Every slot you want to fill must appear in the `blocks` map passed to `definePlugin()`.
@@ -88,7 +94,7 @@ export const pluginManifest = definePlugin({
 });
 ```
 
-Admin route loaders resolve blocks server-side with `getAdminSlotBlocksMap()` from `app/core/admin/slots/index.server.js` and pass them to the shared `SlotBlocks` component in `app/components/slot-blocks/index.jsx`.
+Admin pages load blocks with `getAdminSlotBlockComponents(slotName, slotProps)` from `app/core/admin/slots/index.server.js` and render them with `AdminSlotBlocks` (`app/ui/admin/slot-blocks.jsx`), so a block's islands hydrate. A block that throws or renders nothing is left out and logged (`Plugin UI failed to render`).
 
 ### Admin slot props
 
@@ -105,31 +111,30 @@ Blocks only render when the plugin is enabled. Render order follows `pluginOrder
 
 ## Admin routes
 
-A plugin that includes `admin/routes/index.server.js` and `admin/routes.client.js` gets a dedicated admin page mounted at `/admin/plugins/<slug>/*`. The slug segment is `bermooda.slug`, not the full package id.
+A plugin that includes `admin/routes/index.server.js` gets a dedicated admin page mounted at `/admin/plugins/<slug>/*`. The slug segment is `bermooda.slug`, not the full package id.
 
 <Aside type="note" title="Enable policy (admin)">
 The admin dispatcher does **not** check whether the plugin is enabled. Admin UI stays reachable for configuration even when the plugin is disabled.
 </Aside>
 
-Admin routes are defined as a server/client pair:
-
-- `admin/routes/index.server.js` — exports route descriptors with optional `loader` and `action`
-- `admin/routes.client.js` — exports route descriptors with the client `Component`
-
-Both files must export the same `routes` array shape. Each route entry follows React Router conventions:
+`admin/routes/index.server.js` exports the route descriptors, each with its `Component` and an optional `loader` and `action`:
 
 ```js
 {
   path: '',              // string — path relative to /admin/plugins/<slug>/
   loader: async () => { /* return data */ },  // optional
   action: async ({ request, params }) => { /* mutate */ },  // optional
-  Component: MyComponent,                     // required — React component
+  Component: MyAdminPage,                     // remix/component component
 }
 ```
 
-Paths may use `:param` segments and a trailing `*` splat (captured as `params.splat`). Exact paths win over patterns; otherwise the first registered matching pattern wins. Matched params are merged into React Router `params` when the dispatcher calls `loader` / `action`.
+A plugin may still keep its components in `admin/routes.client.js` (descriptors with `path` and `Component`). At startup the registry gives each server descriptor the `Component` of the client descriptor with the same path. A path that only `routes.client.js` lists is not served.
 
-Example server routes file (`admin/routes/index.server.js`):
+Paths may use `:param` segments and a trailing `*` splat (captured as `params.splat`). Exact paths win over patterns; otherwise the first registered matching pattern wins. Matched params are merged into `params` when the dispatcher calls `loader` / `action`.
+
+The dispatcher runs `loader`, then renders the `Component` inside the admin with `{ loaderData, actionData, params }`. `params` holds `pluginId`, the rest of the path as `*`, and the route's own params. Islands (`clientEntry` modules in a `public/` folder, for example `admin/public/`) hydrate. A POST that is not the settings form runs `action`: a `Response` such as a redirect passes through, and any other value re-renders the page with it as `actionData`. A route without an `action` answers a POST with `405` and `Allow: GET, HEAD`. A component that throws or renders nothing is left out and logged, so a plugin cannot break the page.
+
+Example (`admin/routes/index.server.js`):
 
 ```js
 import {
@@ -137,14 +142,16 @@ import {
   writePluginData,
 } from '#/core/plugins/data/index.server';
 
+import { MyAdminPage } from '../my-admin-page';
+
 const PLUGIN_ID = '@acme/my-plugin';
 
 export const routes = [
   {
     path: '',
+    Component: MyAdminPage,
     async loader() {
-      const items = await readPluginData(PLUGIN_ID, 'items', []);
-      return { items };
+      return { items: await readPluginData(PLUGIN_ID, 'items', []) };
     },
     async action({ request }) {
       const formData = await request.formData();
@@ -155,53 +162,60 @@ export const routes = [
       ]);
       return { ok: true };
     },
-    Component: MyAdminPage,
   },
 ];
+```
 
-function MyAdminPage({ loaderData }) {
-  const { items } = loaderData ?? { items: [] };
-  return <div>{/* render items */}</div>;
+```jsx
+// admin/my-admin-page.jsx
+/** @param {import('remix/component').Handle<{ loaderData: { items: string[] } }>} handle */
+export function MyAdminPage(handle) {
+  return () => {
+    const { items } = handle.props.loaderData ?? { items: [] };
+    return (
+      <form method="post">
+        <input name="label" />
+        <button type="submit">Add</button>
+        <ul>{items.map((item) => <li>{item}</li>)}</ul>
+      </form>
+    );
+  };
 }
 ```
 
-The `loader` function runs on the server before the component renders. Components receive loader data via the `loaderData` prop. The dispatcher `action` resolves the same route descriptor and invokes `descriptor.action` when present; otherwise it responds with `405 Method Not Allowed`.
+The dispatcher resolves admin pages with `resolvePluginAdminRoute(pluginSlug, params['*'])`. The server finds route files at startup; do not add `adminRoutes` to package metadata.
 
-The dispatcher resolves admin pages with `resolvePluginAdminRoute(pluginSlug, params['*'])`. Route presence is glob-driven; do not add `adminRoutes` to package metadata.
+Prefer `#/core/plugins/data/index.server` (`readPluginData` / `writePluginData`) over database access. Oxlint blocks `#/libs/db` and `drizzle-orm` imports inside `app/plugins/**`.
 
-Prefer `#/core/plugins/data/index.server` (`readPluginData` / `writePluginData`) over importing Prisma. Oxlint blocks `#/libs/prisma*` inside `app/plugins/**`.
+Posts to plugin admin pages may carry up to 20 MiB, for uploads.
 
 ## Storefront routes
 
-A plugin that includes `storefront/routes/index.server.js` and `storefront/routes.client.js` gets a dedicated storefront page mounted at `/apps/<slug>/*`. The slug segment is `bermooda.slug`.
+A plugin that includes `storefront/routes/index.server.js` gets a dedicated storefront page mounted at `/apps/<slug>/*`. The slug segment is `bermooda.slug`.
 
 <Aside type="caution" title="Enable policy (storefront)">
 `/apps/:pluginId/*` requires the plugin to be **enabled** (loader and action). Disabled or unknown plugins return 404. This differs from the admin dispatcher, which stays reachable for config while disabled.
 </Aside>
 
-Storefront routes follow the same split-module pattern as admin routes:
+Storefront routes use the same descriptors as admin routes, with `path` relative to `/apps/<slug>/`. A `Component` from `storefront/routes.client.js`, merged by path, still wins.
 
-- `storefront/routes/index.server.js` — exports route descriptors with optional `loader` and `action`
-- `storefront/routes.client.js` — exports route descriptors with the client `Component`
-
-Each route entry has the same shape, with `path` relative to `/apps/<slug>/`. Paths may use `:param` segments and a trailing `*` splat. Exact paths win over patterns; otherwise the first registered matching pattern wins.
-
-The storefront dispatcher:
+The storefront dispatcher (`app/routes/storefront/apps/$pluginId.js`):
 
 - uses `params['*']` as the splat path
 - requires the plugin to be registered **and enabled** (loader and action)
-- resolves the server descriptor with `resolvePluginStorefrontRoute(pluginSlug, params['*'])`
+- resolves the route with `resolvePluginStorefrontRoute(pluginSlug, params['*'])`
 - runs the descriptor `loader` on the server when present
-- runs the descriptor `action` on POST/mutations when present; otherwise `405 Method Not Allowed`
-- resolves the client component from `storefront/routes.client.js`
+- runs the descriptor `action` on POST when present; otherwise `405 Method Not Allowed`
+- renders `Component` on the server with `{ loaderData, actionData, params }`; after a POST whose `action` returns data (not a `Response`), the page re-renders with it as `actionData`
 - wraps the rendered page in the active theme `Layout` when available
 
 That `Layout` wrap is the exception described in [theme layout ownership](/docs/themes/components/#layout-ownership): plugin storefront pages are not theme pages, so the dispatcher supplies chrome.
 
-Example client routes file (`storefront/routes.client.js`):
+The page is a storefront page. Its islands hydrate, and components can read the request with the storefront SDK (`getStorefront(handle)`, `getT(handle)`, … from `#/core/storefront/sdk`).
 
 ```js
-import { AnalyticsPage } from './analytics-page';
+// storefront/routes/index.server.js
+import { AnalyticsPage } from '../analytics-page';
 
 export const routes = [{ path: '', Component: AnalyticsPage }];
 ```
@@ -211,6 +225,28 @@ Example URL:
 ```txt
 /apps/my-plugin/
 ```
+
+<Aside type="caution" title="Cross-site posts and body size">
+A browser POST to `/apps/<slug>/*` from another site gets `403` before the plugin's `action` runs. Server-to-server callbacks are not affected. If a provider sends the shopper back with a cross-site form POST, give it a GET return URL; webhooks belong at `/webhooks/:provider`. Posts to storefront routes may carry up to 1 MiB; a larger body gets `413` whatever the `action` returns.
+</Aside>
+
+## Contract 2 (`remix/component`)
+
+A plugin with UI (route components or `blocks`):
+
+- sets `"bermooda": { "contract": 2 }` in `package.json` and lists `remix` in `peerDependencies`
+- adds a `tsconfig.json` with `"jsxImportSource": "remix/component"` and `"allowJs": true`
+- puts islands in a `public/` folder (for example `storefront/public/`) and lists the npm packages they import in `bermooda.browserPackages`
+
+The component model, props, the storefront SDK and islands work as described in [Writing components](/docs/themes/writing-components/).
+
+### Porting a React plugin
+
+1. In `package.json`, set `bermooda.contract` to `2`, raise `bermooda.engine` to `>=0.14.0`, replace the `react` and `react-router` peer dependencies with `remix`, and add `tsconfig.json`.
+2. Rewrite each block and route component as `(handle) => () => jsx`, reading props from `handle.props` in the render function. Replace `<Link>` with `<a href>`, `<Form>` with `<form>`, and `useActionData()` with the `actionData` prop.
+3. Move each route's `Component` into its descriptor in `admin/routes/index.server.js` or `storefront/routes/index.server.js`, and delete `routes.client.js` (or keep it: it is still merged by path).
+4. Move browser behavior into islands in a `public/` folder.
+5. Check the plugin's pages and slots on a dev shop (`npm run dev:server`).
 
 ## Plugin data storage
 
@@ -236,8 +272,8 @@ await ctx.plugin.set('events', updated);
 await ctx.plugin.delete('config');
 ```
 
-From route loaders and other modules that do not receive `ctx`, use `readPluginData(pluginId, key, fallback)` and `writePluginData(pluginId, key, value)` from `#/core/plugins/data/index.server`.
+From route `loader` and `action` functions and other modules that do not receive `ctx`, use `readPluginData(pluginId, key, fallback)` and `writePluginData(pluginId, key, value)` from `#/core/plugins/data/index.server`.
 
-<Aside type="note" title="No custom Prisma models">
-`PluginData` is the only storage mechanism plugins have. Plugins cannot define custom Prisma models. If you need relational storage or more complex queries, serialize your data structures into the `value` column.
+<Aside type="note" title="No custom tables">
+`PluginData` is the only storage mechanism plugins have. Plugins cannot define their own tables. If you need relational storage or more complex queries, serialize your data structures into the `value` column.
 </Aside>
