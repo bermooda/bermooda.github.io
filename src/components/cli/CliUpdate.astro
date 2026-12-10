@@ -9,7 +9,7 @@ const dryRunHtml = `<span class="text-accent">$</span> bermooda update --dry-run
   <span class="text-sky-300">"previousRef"</span>: <span class="text-emerald-300">"bermooda@0.13.0"</span>
 }
 <span class="text-accent">$</span> bermooda update
-<span class="text-sky-300">ℹ</span> Merged 18 core path(s); removed 7; preserved plugins=[none] themes=[default]
+<span class="text-sky-300">ℹ</span> Merged 22 core path(s); removed 11; preserved plugins=[none] themes=[default]
 <span class="text-emerald-300">✔</span> Database ready
 <span class="text-emerald-300">✔</span> Shop updated to v0.14.1
 <span class="text-amber-200">⚠</span> Theme "default" is built for extension contract 1 (React).
@@ -26,7 +26,7 @@ const strategies = [
 	{
 		name: 'tarball-merge',
 		when: 'Plain directory',
-		body: 'Downloads the release and merges core paths, and deletes the core files the release dropped (the React Router, React and Vite files of pre-0.14 shops). Your themes, plugins, .env, and config stay put.',
+		body: 'Downloads the release and merges core paths, and deletes the core files the release dropped (the React Router, Vite and Prisma files of pre-0.14 shops). Your themes, plugins, .env, and config stay put.',
 	},
 ];
 ---

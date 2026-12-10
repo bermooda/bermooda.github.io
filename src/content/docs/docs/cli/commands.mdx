@@ -68,7 +68,7 @@ Update the shop to the latest app version.
 bermooda update [--ref <tag|branch>] [--dry-run]
 ```
 
-A shop that is a git checkout gets a fast-forward. Any other shop gets the latest release downloaded, with its core paths merged in. Your `.env`, `bermooda.config.js`, database files, and the themes and plugins you installed yourself stay as they are. The merge also deletes core files that a release dropped: for a shop moving to 0.14, that is the React Router, React and Vite files (`app/root.jsx`, `app/entry.server.jsx`, `app/components`, `app/hooks`, `react-router.config.js`, `vite.config.js`, `jsconfig.json`). Then it runs `npm install` and `npm run setup`, which applies migrations.
+A shop that is a git checkout gets a fast-forward. Any other shop gets the latest release downloaded, with its core paths merged in. Your `.env`, `bermooda.config.js`, database files, and the themes and plugins you installed yourself stay as they are. The merge also deletes core files that a release dropped: for a shop moving to 0.14, that is the React Router and Vite files (`app/root.jsx`, `app/entry.server.jsx`, `app/components`, `app/hooks`, `react-router.config.js`, `vite.config.js`, `jsconfig.json`) and the Prisma files (`prisma/schema.prisma`, `prisma/migrations`, `prisma/seed.js`, `prisma.config.js`). The SQLite files in `prisma/` stay. Then it runs `npm install` and `npm run setup`, which applies migrations.
 
 `--dry-run` prints the plan as JSON and changes nothing.
 
